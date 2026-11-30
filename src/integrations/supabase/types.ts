@@ -1558,41 +1558,47 @@ export type Database = {
         Row: {
           avatar: string
           created_at: string
+          deleted_at: string | null
           hire_date: string | null
           id: string
           leave_cycle: string
           manager_id: string | null
           name: string
           name_kr: string
+          phone: string | null
           presence: Database["public"]["Enums"]["presence_status"]
           updated_at: string
-          user_id: string
+          user_id: string | null
         }
         Insert: {
           avatar?: string
           created_at?: string
+          deleted_at?: string | null
           hire_date?: string | null
           id?: string
           leave_cycle?: string
           manager_id?: string | null
           name: string
           name_kr: string
+          phone?: string | null
           presence?: Database["public"]["Enums"]["presence_status"]
           updated_at?: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           avatar?: string
           created_at?: string
+          deleted_at?: string | null
           hire_date?: string | null
           id?: string
           leave_cycle?: string
           manager_id?: string | null
           name?: string
           name_kr?: string
+          phone?: string | null
           presence?: Database["public"]["Enums"]["presence_status"]
           updated_at?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {

@@ -69,20 +69,41 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Delete user_roles, profiles first (cascade should handle but be explicit)
-    await adminClient.from("user_roles").delete().eq("user_id", user_id);
-    await adminClient.from("profiles").delete().eq("user_id", user_id);
+    const { data: targetProfile, error: targetProfileError } = await adminClient
+      .from("profiles")
+      .select("id, deleted_at, presence")
+      .eq("user_id", user_id)
+      .maybeSingle();
+    if (targetProfileError) throw targetProfileError;
 
-    // Delete auth user
+    // Keep the profile and every authored record; only detach the login account.
+    if (targetProfile) {
+      const { error: archiveError } = await adminClient
+        .from("profiles")
+        .update({ deleted_at: new Date().toISOString(), presence: "offline" })
+        .eq("id", targetProfile.id);
+      if (archiveError) throw archiveError;
+    }
+
     const { error } = await adminClient.auth.admin.deleteUser(user_id);
     if (error) {
+      if (targetProfile) {
+        await adminClient.from("profiles").update({
+          deleted_at: targetProfile.deleted_at,
+          presence: targetProfile.presence,
+        }).eq("id", targetProfile.id);
+      }
       return new Response(JSON.stringify({ error: error.message }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    return new Response(JSON.stringify({ success: true }), {
+    if (targetProfile) {
+      await adminClient.from("approved_staff").delete().eq("profile_id", targetProfile.id);
+    }
+
+    return new Response(JSON.stringify({ success: true, content_preserved: true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {

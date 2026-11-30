@@ -1,7 +1,7 @@
 # Account offboarding and onboarding
-- [ ] Confirm existing employee login IDs to choose Song Ye-eun's login ID.
-- [ ] Delete only Kim Juhan's login account while preserving all existing tasks, approvals, expenses, calendar entries, and other content.
-- [ ] Register Song Ye-eun as staff with hire date 2026-11-19 and phone 010-5874-9949; initial password is pending.
+- [x] Confirm existing employee login IDs; Song Ye-eun's login ID is `song`.
+- [x] Delete only Kim Juhan's login account while preserving all existing content; verified 11 tasks, 2 approvals, 1 expense and 2 calendar entries remain, with the historical author profile retained.
+- [ ] Register Song Ye-eun as staff with login ID `song`, hire date 2026-11-19 and phone 010-5874-9949; initial password is pending.
 
 # SVG interaction effects
 

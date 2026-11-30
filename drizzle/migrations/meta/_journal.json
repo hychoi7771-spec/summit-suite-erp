@@ -78,6 +78,13 @@
       "when": 1796016264120,
       "tag": "0010_restrict_notices_to_approved_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796016494157,
+      "tag": "0011_preserve_content_when_deleting_accounts",
+      "breakpoints": true
     }
   ]
 }

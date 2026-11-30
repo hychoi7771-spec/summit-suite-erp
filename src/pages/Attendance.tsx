@@ -91,7 +91,7 @@ export default function Attendance() {
       supabase.from('leave_requests').select('*').order('start_date', { ascending: false }),
       supabase.from('leave_balances').select('*').eq('year', year),
       supabase.from('leave_balances').select('*').order('year', { ascending: false }),
-      supabase.from('profiles').select('id, user_id, name_kr, avatar, hire_date, leave_cycle'),
+      supabase.from('profiles').select('id, user_id, name_kr, avatar, hire_date, leave_cycle').is('deleted_at', null),
       supabase.from('user_roles').select('user_id, role'),
     ]);
     const roles = roleRes.data || [];

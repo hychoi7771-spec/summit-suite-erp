@@ -59,9 +59,21 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { login_id, password, name, name_kr, role } = await req.json();
+    const { login_id, password, name, name_kr, role, hire_date, phone } = await req.json();
     if (!login_id || !password || !name || !name_kr) {
       return new Response(JSON.stringify({ error: "login_id, password, name, name_kr required" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (hire_date && (!/^\d{4}-\d{2}-\d{2}$/.test(hire_date) || Number.isNaN(new Date(`${hire_date}T00:00:00Z`).getTime()))) {
+      return new Response(JSON.stringify({ error: "입사일 형식이 올바르지 않습니다." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (phone && !/^[0-9+\-()\s]{9,20}$/.test(phone)) {
+      return new Response(JSON.stringify({ error: "전화번호 형식이 올바르지 않습니다." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -97,7 +109,13 @@ Deno.serve(async (req) => {
         .select("id")
         .eq("user_id", newUser.user.id)
         .single();
-      const approvalError = profileError || (profile
+      const profileUpdates: Record<string, string> = {};
+      if (hire_date) profileUpdates.hire_date = hire_date;
+      if (phone) profileUpdates.phone = phone;
+      const profileUpdateError = profile && Object.keys(profileUpdates).length > 0
+        ? (await adminClient.from("profiles").update(profileUpdates).eq("id", profile.id)).error
+        : null;
+      const approvalError = profileError || profileUpdateError || (profile
         ? (await adminClient.from("approved_staff").insert({ profile_id: profile.id })).error
         : new Error("Profile missing"));
       if (approvalError) {

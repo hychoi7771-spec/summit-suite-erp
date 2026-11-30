@@ -56,7 +56,7 @@ export default function TeamManagement() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [newUser, setNewUser] = useState({ login_id: '', password: '', name: '', name_kr: '', role: 'staff' });
+  const [newUser, setNewUser] = useState({ login_id: '', password: '', name: '', name_kr: '', role: 'staff', phone: '', hire_date: '' });
 
   const isAdmin = userRole === 'ceo' || userRole === 'general_director';
 
@@ -88,7 +88,7 @@ export default function TeamManagement() {
 
   const fetchData = async () => {
     const [profRes, roleRes] = await Promise.all([
-      supabase.from('profiles').select('*').order('created_at', { ascending: true }),
+      supabase.from('profiles').select('*').is('deleted_at', null).order('created_at', { ascending: true }),
       supabase.from('user_roles').select('*'),
     ]);
     setProfiles(profRes.data || []);
@@ -145,7 +145,7 @@ export default function TeamManagement() {
         toast({ title: '생성 실패', description: res.data?.error || res.error?.message, variant: 'destructive' });
       } else {
         toast({ title: `${newUser.name_kr} 계정이 생성되었습니다` });
-        setNewUser({ login_id: '', password: '', name: '', name_kr: '', role: 'staff' });
+        setNewUser({ login_id: '', password: '', name: '', name_kr: '', role: 'staff', phone: '', hire_date: '' });
         setShowCreateDialog(false);
         fetchData();
       }
@@ -191,6 +191,14 @@ export default function TeamManagement() {
                 <div className="space-y-1.5">
                   <Label>이름 (영문)</Label>
                   <Input value={newUser.name} onChange={e => setNewUser(p => ({ ...p, name: e.target.value }))} placeholder="James Park" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>연락처</Label>
+                  <Input type="tel" value={newUser.phone} onChange={e => setNewUser(p => ({ ...p, phone: e.target.value }))} placeholder="010-1234-5678" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>입사일</Label>
+                  <Input type="date" value={newUser.hire_date} onChange={e => setNewUser(p => ({ ...p, hire_date: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
                   <Label>아이디</Label>
@@ -258,7 +266,8 @@ export default function TeamManagement() {
                   <TableHead>영문명</TableHead>
                   <TableHead>직급</TableHead>
                   <TableHead>상태</TableHead>
-                  {isAdmin && <TableHead>가입일</TableHead>}
+                  {isAdmin && <TableHead>연락처</TableHead>}
+                  {isAdmin && <TableHead>입사일</TableHead>}
                   {isAdmin && <TableHead className="w-[60px]">삭제</TableHead>}
                 </TableRow>
               </TableHeader>
@@ -300,7 +309,8 @@ export default function TeamManagement() {
                           {presenceLabels[effectivePresence(member)]}
                         </Badge>
                       </TableCell>
-                      {isAdmin && <TableCell className="text-sm text-muted-foreground">{new Date(member.created_at).toLocaleDateString('ko-KR')}</TableCell>}
+                      {isAdmin && <TableCell className="text-sm text-muted-foreground">{member.phone || '-'}</TableCell>}
+                      {isAdmin && <TableCell className="text-sm text-muted-foreground">{member.hire_date ? new Date(`${member.hire_date}T00:00:00`).toLocaleDateString('ko-KR') : '-'}</TableCell>}
                       {isAdmin && (
                         <TableCell>
                           {!isSelf && (
@@ -315,7 +325,7 @@ export default function TeamManagement() {
                                   <AlertDialogTitle>계정 삭제</AlertDialogTitle>
                                   <AlertDialogDescription>
                                     <strong>{member.name_kr}</strong> ({member.name}) 계정을 삭제하시겠습니까?
-                                    <br />이 작업은 되돌릴 수 없으며, 해당 사용자의 모든 데이터가 삭제됩니다.
+                                    <br />로그인 계정과 접근 권한만 삭제하며, 기존에 등록한 업무·문서·공지 등의 자료와 작성자 정보는 유지됩니다.
                                   </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>

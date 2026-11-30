@@ -48,7 +48,7 @@ export default function Dashboard() {
       fetchAllRows('tasks', 'id,title,status,assignee_id,due_date,priority,updated_at,start_date'),
       supabase.from('expenses').select('id,status,amount'),
       supabase.from('sales_data').select('id,month,platform,revenue,target'),
-      supabase.from('profiles').select('id,user_id,name_kr,avatar,presence'),
+      supabase.from('profiles').select('id,user_id,name_kr,avatar,presence').is('deleted_at', null),
       supabase.from('user_roles').select('user_id,role'),
       supabase.from('daily_logs').select('id,user_id,date').eq('date', todayStr),
       supabase.from('leave_requests').select('user_id,status,start_date,end_date')
