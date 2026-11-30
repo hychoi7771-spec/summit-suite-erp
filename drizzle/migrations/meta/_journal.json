@@ -36,6 +36,13 @@
       "when": 1796004031891,
       "tag": "0004_add_expense_voucher_position",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796009270668,
+      "tag": "0005_pending_author_edits_and_linked_request_sync",
+      "breakpoints": true
     }
   ]
 }
