@@ -29,6 +29,7 @@ import { ExpenseVisibilityControl, expenseVisibilityPayload, type ExpenseVisibil
 import { canManageExpenses, canEditExpense } from '@/lib/expensePermissions';
 import { expenseVoucherPosition } from '@/lib/expenseVoucherPosition';
 import { ACCOUNT_SUBJECTS } from '@/lib/accountSubjects';
+import { fileToScanPayloads } from '@/lib/pdfScan';
 
 const formatKRW = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
 const categories = Constants.public.Enums.expense_category;
@@ -48,7 +49,6 @@ const paymentMethodLabel = (v: string) => PAYMENT_METHODS.find(p => p.value === 
 
 const emptyItems = (): VoucherItem[] => [{ name: '', amount: 0, note: '' }];
 const todayKST = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
-const fileToBase64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(f); });
 const CATEGORY_KEYWORDS: [string, string[]][] = [
   ['출장', ['출장', '교통', '택시', '기차', 'ktx', '항공', '비행기', '숙박', '호텔', '주유', '톨게이트', '주차']],
   ['마케팅', ['광고', '마케팅', 'sns', '인스타', '배너', '인플루언서', '체험단', '프로모션', '행사', '팝업', '부스', '전시', '촬영', '콘텐츠']],
@@ -112,18 +112,20 @@ export default function Expenses() {
     let scannedCount = 0;
     for (const file of unique) {
       try {
-        const image = await fileToBase64(file);
-        const { data, error } = await supabase.functions.invoke('scan-receipt', { body: { image, mimeType: file.type, filename: file.name } });
-        if (error || data?.error) throw new Error(data?.error || '문서를 읽지 못했어요. 직접 입력해주세요.');
-        const scanned = scannedVoucherItems(data);
-        if (scanned.length) setItems(previous => mergeScannedItems(previous, scanned));
-        setVoucher(previous => ({ ...previous, ...applyScannedVoucherFields(previous, data) }));
-        if (data.category) {
-          setForm(previous => {
-            if (categoryTouched.current || previous.category) return previous;
-            categoryTouched.current = true;
-            return { ...previous, category: data.category };
-          });
+        const payloads = await fileToScanPayloads(file);
+        for (const payload of payloads) {
+          const { data, error } = await supabase.functions.invoke('scan-receipt', { body: payload });
+          if (error || data?.error) throw new Error(data?.error || '문서를 읽지 못했어요. 직접 입력해주세요.');
+          const scanned = scannedVoucherItems(data);
+          if (scanned.length) setItems(previous => mergeScannedItems(previous, scanned));
+          setVoucher(previous => ({ ...previous, ...applyScannedVoucherFields(previous, data) }));
+          if (data.category) {
+            setForm(previous => {
+              if (categoryTouched.current || previous.category) return previous;
+              categoryTouched.current = true;
+              return { ...previous, category: data.category };
+            });
+          }
         }
         scannedCount++;
       } catch (e: any) {

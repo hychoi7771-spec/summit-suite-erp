@@ -1,3 +1,6 @@
+# Expense PDF scanning
+- [x] Reproduce and fix automatic scanning for the recently uploaded ‘인서트 영상 제작비’ PDF attachment; the original PDF triggered a false-positive content filter, so text-based PDFs now send extracted text and image-only PDFs render pages for scanning. Verified the actual file through the staff upload flow with title, 마케팅, 광고선전비, seven items totaling ₩4,000,000 and bank details, with no saved changes to the existing expense.
+
 # Account offboarding and onboarding
 - [x] Prepare Song Ye-eun's hub access SMS with login ID and temporary password, plus a mobile preview image and downloadable text; the image was visually inspected and the credentials match the verified account.
 - [x] Confirm existing employee login IDs; Song Ye-eun's login ID is `song`.
