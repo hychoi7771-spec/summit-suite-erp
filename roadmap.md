@@ -1,6 +1,7 @@
 # SVG interaction effects
 
 # Expense administration
+- [x] Allow editing and persistence of document-only voucher positions; verified signed-in creation, administrator edit, reload, A4 read-back, mobile display, and nine tests.
 - [x] Add administrator editing and confirmed deletion for expense records, preserving submitter and approval status.
 - [x] Verify general-director save of another employee's expense without value changes, temporary-record edit/read-back/delete cancellation/confirmed deletion, six permission and visibility tests, and successful build.
 

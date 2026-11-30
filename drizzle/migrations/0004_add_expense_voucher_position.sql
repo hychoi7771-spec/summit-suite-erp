@@ -1,0 +1,2 @@
+ALTER TABLE public.expenses ADD COLUMN IF NOT EXISTS position text;
+COMMENT ON COLUMN public.expenses.position IS 'Document-only voucher position; does not grant an account role. NULL falls back to the submitter role for legacy records.';

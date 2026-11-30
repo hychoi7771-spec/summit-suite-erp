@@ -945,6 +945,7 @@ export type Database = {
           is_confidential: boolean
           items: Json
           payment_method: Database["public"]["Enums"]["payment_method"]
+          position: string | null
           receipt_url: string | null
           status: Database["public"]["Enums"]["expense_status"]
           submitted_by: string
@@ -963,6 +964,7 @@ export type Database = {
           is_confidential?: boolean
           items?: Json
           payment_method?: Database["public"]["Enums"]["payment_method"]
+          position?: string | null
           receipt_url?: string | null
           status?: Database["public"]["Enums"]["expense_status"]
           submitted_by: string
@@ -981,6 +983,7 @@ export type Database = {
           is_confidential?: boolean
           items?: Json
           payment_method?: Database["public"]["Enums"]["payment_method"]
+          position?: string | null
           receipt_url?: string | null
           status?: Database["public"]["Enums"]["expense_status"]
           submitted_by?: string

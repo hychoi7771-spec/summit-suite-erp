@@ -25,6 +25,7 @@ import { notifyAdmins, notifyUser } from '@/lib/notifications';
 import ExpenseExportDialog from '@/components/expenses/ExpenseExportDialog';
 import { ExpenseVisibilityControl, expenseVisibilityPayload, type ExpenseVisibility } from '@/components/expenses/ExpenseVisibilityControl';
 import { canManageExpenses } from '@/lib/expensePermissions';
+import { expenseVoucherPosition } from '@/lib/expenseVoucherPosition';
 
 const formatKRW = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
 const categories = Constants.public.Enums.expense_category;
@@ -42,7 +43,6 @@ const CORPORATE_METHODS: PaymentMethodValue[] = ['corporate_card', 'corporate'];
 const REIMBURSABLE_METHODS: PaymentMethodValue[] = ['personal', 'personal_card', 'card'];
 const paymentMethodLabel = (v: string) => PAYMENT_METHODS.find(p => p.value === v)?.label ?? (v === 'card' ? '카드결제' : v);
 
-const ROLE_LABELS: Record<string, string> = { ceo: '대표', general_director: '이사', managing_director: '이사', deputy_gm: '부장', md: '차장', designer: '디자이너', staff: '사원' };
 const emptyItems = (): VoucherItem[] => [{ name: '', amount: 0, note: '' }];
 const todayKST = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 const fileToBase64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(f); });
@@ -78,7 +78,7 @@ export default function Expenses() {
   const [savingVisibility, setSavingVisibility] = useState(false);
   const selectedReceiptUrl = useSignedReceiptUrl(selectedExpense?.receipt_url);
   const [form, setForm] = useState({ amount: '', category: '' as string, description: '', payment_method: 'personal' as PaymentMethodValue });
-  const [voucher, setVoucher] = useState({ title: '', department: '', date: todayKST() });
+  const [voucher, setVoucher] = useState({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST() });
   const [items, setItems] = useState<VoucherItem[]>(emptyItems());
   const [scanning, setScanning] = useState(false);
   const [submitterRoles, setSubmitterRoles] = useState<Record<string, string>>({});
@@ -153,7 +153,7 @@ export default function Expenses() {
     setEditingExpense(null);
     setForm({ amount: '', category: '', description: '', payment_method: 'personal' });
     categoryTouched.current = false;
-    setVoucher({ title: '', department: '', date: todayKST() });
+    setVoucher({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST() });
     setItems(emptyItems());
     setReceiptFile(null);
     setVisibility({ is_confidential: false, allowed_viewer_ids: [] });
@@ -165,7 +165,7 @@ export default function Expenses() {
     setEditingExpense(expense);
     setForm({ amount: String(expense.amount), category: expense.category, description: (() => { const its = Array.isArray(expense.items) ? expense.items : []; const auto = its.filter((i: VoucherItem) => i.name?.trim() && Number(i.amount) > 0).map((i: VoucherItem) => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'); return its.length && expense.description === auto ? '' : (expense.description || ''); })(), payment_method: expense.payment_method || 'personal' });
     categoryTouched.current = true;
-    setVoucher({ title: expense.title || expense.description?.split('\n')[0] || '경비', department: expense.department || '', date: expense.date });
+    setVoucher({ title: expense.title || expense.description?.split('\n')[0] || '경비', department: expense.department || '', position: expenseVoucherPosition(expense.position, submitterRoles[expense.submitted_by]), date: expense.date });
     setItems(Array.isArray(expense.items) && expense.items.length ? expense.items.map((item: VoucherItem) => ({ ...item })) : [{ name: expense.description || expense.title || '경비', amount: expense.amount, note: '' }]);
     setReceiptFile(null);
     setVisibility({ is_confidential: expense.is_confidential ?? false, allowed_viewer_ids: expense.allowed_viewer_ids ?? [] });
@@ -233,6 +233,7 @@ export default function Expenses() {
       description: form.description || validItems.map(i => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'),
       title: voucher.title,
       department: voucher.department || null,
+      position: voucher.position.trim(),
       items: validItems as any,
       date: voucher.date,
       ...expenseVisibilityPayload(visibility),
@@ -355,6 +356,12 @@ export default function Expenses() {
                       <Input placeholder="예) 영업" value={voucher.department} onChange={e => setVoucher(v => ({ ...v, department: e.target.value }))} />
                     </div>
                     <div className="space-y-2">
+                      <Label htmlFor="voucher-position">직책</Label>
+                      <Input id="voucher-position" placeholder="예) 이사, 부장" value={voucher.position} onChange={e => setVoucher(v => ({ ...v, position: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="space-y-2">
                       <Label>청구일</Label>
                       <Input type="date" value={voucher.date} onChange={e => setVoucher(v => ({ ...v, date: e.target.value }))} />
                     </div>
@@ -401,7 +408,7 @@ export default function Expenses() {
                 </div>
                 <div className="rounded-xl border bg-muted/30 p-2 overflow-x-auto">
                   <p className="text-xs text-muted-foreground px-2 pb-2">미리보기 · A4 실제 사이즈 · 입력하는 대로 서식이 채워집니다</p>
-                  <ExpenseVoucherSheet title={voucher.title} name={editingExpense ? getProfile(editingExpense.submitted_by)?.name_kr || '' : profile?.name_kr || ''} department={voucher.department} position={ROLE_LABELS[(editingExpense ? submitterRoles[editingExpense.submitted_by] : userRole) || ''] || ''} items={validItems} date={voucher.date} />
+                  <ExpenseVoucherSheet title={voucher.title} name={editingExpense ? getProfile(editingExpense.submitted_by)?.name_kr || '' : profile?.name_kr || ''} department={voucher.department} position={voucher.position} items={validItems} date={voucher.date} />
                 </div>
               </div>
           </DialogContent>
@@ -667,7 +674,7 @@ export default function Expenses() {
                       title={selectedExpense.title || selectedExpense.description?.split('\n')[0] || ''}
                       name={submitter?.name_kr ?? ''}
                       department={selectedExpense.department}
-                      position={ROLE_LABELS[submitterRoles[selectedExpense.submitted_by] || ''] || ''}
+                      position={expenseVoucherPosition(selectedExpense.position, submitterRoles[selectedExpense.submitted_by])}
                       items={Array.isArray(selectedExpense.items) && selectedExpense.items.length ? selectedExpense.items : [{ name: selectedExpense.description || '경비', amount: selectedExpense.amount, note: '' }]}
                       date={selectedExpense.date}
                       approvedBy={['Approved', 'Reimbursed'].includes(selectedExpense.status) ? { '대표': '승인' } : {}}
