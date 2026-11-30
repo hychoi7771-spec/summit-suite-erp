@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { leaveExpiryNotice } from '@/lib/leaveCycle';
+import { isMonthlyLeavePeriod, leaveExpiryNotice } from '@/lib/leaveCycle';
+
+describe('monthly leave period', () => {
+  it('송예은은 입사 첫 달 적립 전에도 월차 기준이다', () => {
+    expect(isMonthlyLeavePeriod('2026-11-19', '2026-11-30')).toBe(true);
+    expect(isMonthlyLeavePeriod('2026-11-19', '2027-11-18')).toBe(true);
+    expect(isMonthlyLeavePeriod('2026-11-19', '2027-11-19')).toBe(false);
+  });
+});
 
 describe('leave expiry notice', () => {
   it('기존 직원은 11월에 소멸·16일 재생성 안내', () => {

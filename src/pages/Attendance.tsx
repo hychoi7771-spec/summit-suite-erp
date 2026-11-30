@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, Fragment } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { leaveExpiryNotice } from '@/lib/leaveCycle';
+import { isMonthlyLeavePeriod, leaveExpiryNotice } from '@/lib/leaveCycle';
 import { canEditPendingRequest } from '@/lib/approvalPermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -192,10 +192,7 @@ export default function Attendance() {
 
   const isSubYear = (profileId: string) => {
     const p = profiles.find(x => x.id === profileId);
-    if (!p?.hire_date) return false;
-    const anniv = new Date(p.hire_date);
-    anniv.setFullYear(anniv.getFullYear() + 1);
-    return new Date() < anniv;
+    return isMonthlyLeavePeriod(p?.hire_date, todayStr);
   };
 
   const recalcUser = async (profileId: string) => {
@@ -612,7 +609,7 @@ function TeamLeaveTable({
 
       const total = Number(bal?.total_days ?? 0);
       const mTotal = Number(bal?.monthly_total_days ?? 0);
-      const isMonthlyMode = mTotal > 0; // 입사 1년 미만 → 월차 기준
+      const isMonthlyMode = isMonthlyLeavePeriod(p.hire_date, ref);
       const used = isMonthlyMode ? 0 : Number(bal?.used_days ?? 0);
       const mUsed = Number(bal?.monthly_used_days ?? 0);
 
@@ -630,7 +627,7 @@ function TeamLeaveTable({
           const ps: string = b.fiscal_start ?? `${b.year}-01-01`;
           const pe: string = b.fiscal_end ?? `${b.year + 1}-01-01`;
           const plist = (reqByUser.get(p.id) || []).filter(r => r.start_date >= ps && r.start_date < pe);
-          const pMonthly = Number(b.monthly_total_days ?? 0) > 0;
+          const pMonthly = isMonthlyLeavePeriod(p.hire_date, ps);
           const pTotal = pMonthly ? Number(b.monthly_total_days ?? 0) : Number(b.total_days ?? 0);
           const pUsed = pMonthly ? Number(b.monthly_used_days ?? 0) : Number(b.used_days ?? 0);
           return { id: b.id, ps, pe, pMonthly, pTotal, pUsed, remaining: pTotal - pUsed, list: plist };

@@ -1,6 +1,14 @@
 /** 연차 회기 마감 안내: 마감 전달(마감일 30일 이내)에 표시할 문구를 돌려준다. */
 export type LeaveCycle = 'company' | 'hire_anniversary';
 
+/** 적립일수가 0이어도 입사 1년 미만이면 월차 기준이다. */
+export function isMonthlyLeavePeriod(hireDate: string | null | undefined, referenceDate: string): boolean {
+  if (!hireDate || referenceDate < hireDate) return false;
+  const anniversary = new Date(`${hireDate}T00:00:00Z`);
+  anniversary.setUTCFullYear(anniversary.getUTCFullYear() + 1);
+  return referenceDate < anniversary.toISOString().slice(0, 10);
+}
+
 export function daysUntil(fiscalEnd: string, today: string): number {
   return Math.round((Date.parse(fiscalEnd) - Date.parse(today)) / 86400000);
 }
