@@ -1,6 +1,7 @@
 # SVG interaction effects
 
 # Expense administration
+- [ ] Add a separate accounting-subject field with document-driven auto-fill, detail/voucher/export display, and focused tests.
 - [x] Allow multiple receipt, quotation and payment-account attachments on expense vouchers; verified real two-document auto-fill, save/reload, edit preservation, desktop/mobile image reads, two-file ZIP export, 25 passing tests and successful build. Temporary records removed.
 - [x] Unify pending-author editing across expense vouchers, document/expense/project approvals, leave and trips; verified ordinary-staff save/reload, linked approval synchronization, database self-approval and post-approval denial, mobile editing, 23 tests and successful build. Temporary records removed.
 - [x] Allow editing and persistence of document-only voucher positions; verified signed-in creation, administrator edit, reload, A4 read-back, mobile display, and nine tests.
