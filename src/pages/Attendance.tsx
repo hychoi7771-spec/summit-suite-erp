@@ -65,6 +65,7 @@ export default function Attendance() {
   const [allBalances, setAllBalances] = useState<any[]>([]);
 
   const [profiles, setProfiles] = useState<any[]>([]);
+  const [allProfiles, setAllProfiles] = useState<any[]>([]);
   const [userRoles, setUserRoles] = useState<any[]>([]);
   const [showRequest, setShowRequest] = useState(false);
   const [editRequest, setEditRequest] = useState<any | null>(null);
@@ -91,11 +92,12 @@ export default function Attendance() {
       supabase.from('leave_requests').select('*').order('start_date', { ascending: false }),
       supabase.from('leave_balances').select('*').eq('year', year),
       supabase.from('leave_balances').select('*').order('year', { ascending: false }),
-      supabase.from('profiles').select('id, user_id, name_kr, avatar, hire_date, leave_cycle').is('deleted_at', null),
+      supabase.from('profiles').select('id, user_id, name_kr, avatar, hire_date, leave_cycle, deleted_at'),
       supabase.from('user_roles').select('user_id, role'),
     ]);
     const roles = roleRes.data || [];
-    const sorted = (profRes.data || []).slice().sort((a, b) => {
+    const fetchedProfiles = profRes.data || [];
+    const sorted = fetchedProfiles.filter(p => !p.deleted_at).sort((a, b) => {
       const ra = roles.find(r => r.user_id === a.user_id)?.role;
       const rb = roles.find(r => r.user_id === b.user_id)?.role;
       return (ROLE_ORDER[ra] ?? 99) - (ROLE_ORDER[rb] ?? 99);
@@ -104,6 +106,7 @@ export default function Attendance() {
     setBalances(balRes.data || []);
     setAllBalances(allBalRes.data || []);
     setProfiles(sorted);
+    setAllProfiles(fetchedProfiles);
     setUserRoles(roles);
   };
 
@@ -142,7 +145,12 @@ export default function Attendance() {
     return () => { supabase.removeChannel(channel); };
   }, [year]);
 
-  const getProfile = (id: string) => profiles.find(p => p.id === id);
+  const getProfile = (id: string) => allProfiles.find(p => p.id === id);
+  const getProfileName = (id: string) => {
+    const p = getProfile(id);
+    if (!p) return '';
+    return p.deleted_at ? `${p.name_kr}(퇴사)` : p.name_kr;
+  };
 
   // 오늘 휴무자 (한국시간 기준, 시작/종료일 포함)
   const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
@@ -315,7 +323,7 @@ export default function Attendance() {
                 return (
                   <div key={l.id} className="flex items-center gap-2 text-xs">
                     <Avatar className="h-5 w-5"><AvatarFallback className="text-[8px]">{p?.avatar}</AvatarFallback></Avatar>
-                    <span className="font-medium">{p?.name_kr}</span>
+                    <span className="font-medium">{getProfileName(l.user_id)}</span>
                     <Badge variant="outline" className={`${LEAVE_TYPE_COLOR[l.leave_type]} text-[10px] py-0 px-1.5`}>
                       {LEAVE_TYPE_LABEL[l.leave_type]}
                     </Badge>
@@ -404,10 +412,9 @@ export default function Attendance() {
                       </div>
                       <div className="space-y-0.5">
                         {leaves.slice(0, 3).map(l => {
-                          const p = getProfile(l.user_id);
                           return (
                             <div key={l.id} className={`text-[10px] px-1 py-0.5 rounded border truncate ${LEAVE_TYPE_COLOR[l.leave_type]}`}>
-                              {p?.name_kr} · {LEAVE_TYPE_LABEL[l.leave_type]}
+                              {getProfileName(l.user_id)} · {LEAVE_TYPE_LABEL[l.leave_type]}
                             </div>
                           );
                         })}
