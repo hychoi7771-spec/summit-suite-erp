@@ -408,6 +408,7 @@ export default function Approvals() {
         return;
       }
     }
+    setSelectedApproval(null);
     setEditTarget(approval);
     setEditForm({ title: approval.title, type: approval.type, content: approval.content || '' });
     setEditAttachments(parseAttachments(approval.attachment_urls));
