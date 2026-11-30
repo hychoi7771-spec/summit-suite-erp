@@ -24,7 +24,7 @@ import { Constants } from '@/integrations/supabase/types';
 import { notifyAdmins, notifyUser } from '@/lib/notifications';
 import ExpenseExportDialog from '@/components/expenses/ExpenseExportDialog';
 import { ExpenseVisibilityControl, expenseVisibilityPayload, type ExpenseVisibility } from '@/components/expenses/ExpenseVisibilityControl';
-import { canManageExpenses } from '@/lib/expensePermissions';
+import { canManageExpenses, canEditExpense } from '@/lib/expensePermissions';
 import { expenseVoucherPosition } from '@/lib/expenseVoucherPosition';
 
 const formatKRW = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
@@ -160,7 +160,7 @@ export default function Expenses() {
   };
 
   const startEditing = (expense: any) => {
-    if (!canManageExpenses(userRole)) return;
+    if (!canEditExpense(userRole, expense.submitted_by, profile?.id, expense.status)) return;
     setSelectedExpense(null);
     setEditingExpense(expense);
     setForm({ amount: String(expense.amount), category: expense.category, description: (() => { const its = Array.isArray(expense.items) ? expense.items : []; const auto = its.filter((i: VoucherItem) => i.name?.trim() && Number(i.amount) > 0).map((i: VoucherItem) => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'); return its.length && expense.description === auto ? '' : (expense.description || ''); })(), payment_method: expense.payment_method || 'personal' });
@@ -204,7 +204,7 @@ export default function Expenses() {
 
   const handleSubmit = async () => {
     if (!profile || !user) return;
-    if (editingExpense && !canManageExpenses(userRole)) return;
+    if (editingExpense && !canEditExpense(userRole, editingExpense.submitted_by, profile.id, editingExpense.status)) return;
     if (!voucher.title.trim() || !voucher.date || !form.category || validItems.length === 0) return;
     setSubmitting(true);
 
@@ -454,7 +454,7 @@ export default function Expenses() {
                   <TableHead className="text-right">금액</TableHead>
                   <TableHead>영수증</TableHead>
                   <TableHead>상태</TableHead>
-                  {isAdmin && <TableHead>액션</TableHead>}
+                  <TableHead>액션</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -508,26 +508,24 @@ export default function Expenses() {
                         )}
                       </TableCell>
                       <TableCell><StatusBadge status={expense.status} /></TableCell>
-                      {isAdmin && (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <div className="flex gap-1 mb-1">
-                            <Button size="icon" variant="ghost" aria-label="지출 수정" title="수정" onClick={() => startEditing(expense)}><Pencil className="h-4 w-4" /></Button>
-                            <Button size="icon" variant="ghost" aria-label="지출 삭제" title="삭제" className="text-destructive" onClick={() => setDeleteTarget(expense)}><Trash2 className="h-4 w-4" /></Button>
+                            {canEditExpense(userRole, expense.submitted_by, profile?.id, expense.status) && <Button size="icon" variant="ghost" aria-label="지출 수정" title="수정" onClick={() => startEditing(expense)}><Pencil className="h-4 w-4" /></Button>}
+                            {isAdmin && <Button size="icon" variant="ghost" aria-label="지출 삭제" title="삭제" className="text-destructive" onClick={() => setDeleteTarget(expense)}><Trash2 className="h-4 w-4" /></Button>}
                           </div>
-                          {expense.status === 'Pending' && (
+                          {isAdmin && expense.status === 'Pending' && (
                             <div className="flex gap-1">
                               <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => handleStatusChange(expense.id, 'Approved')}>승인</Button>
                               <Button size="sm" variant="outline" className="h-7 text-xs text-destructive" onClick={() => handleStatusChange(expense.id, 'Rejected')}>반려</Button>
                             </div>
                           )}
-                          {expense.status === 'Approved' && REIMBURSABLE_METHODS.includes(expense.payment_method as PaymentMethodValue) && (
+                          {isAdmin && expense.status === 'Approved' && REIMBURSABLE_METHODS.includes(expense.payment_method as PaymentMethodValue) && (
                             <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => handleStatusChange(expense.id, 'Reimbursed')}>정산</Button>
                           )}
-                          {expense.status === 'Approved' && CORPORATE_METHODS.includes(expense.payment_method as PaymentMethodValue) && (
+                          {isAdmin && expense.status === 'Approved' && CORPORATE_METHODS.includes(expense.payment_method as PaymentMethodValue) && (
                             <Button size="sm" variant="outline" className="h-7 text-xs text-destructive" onClick={() => handleStatusChange(expense.id, 'Rejected')}>반려</Button>
                           )}
                         </TableCell>
-                      )}
                     </TableRow>
                   );
                 })}
@@ -611,9 +609,9 @@ export default function Expenses() {
             const canApprove = userRole === 'ceo' || userRole === 'general_director';
             return (
               <div className="space-y-3 text-sm">
-                {isAdmin && <div className="flex justify-end gap-2">
+                {canEditExpense(userRole, selectedExpense.submitted_by, profile?.id, selectedExpense.status) && <div className="flex justify-end gap-2">
                   <Button variant="outline" size="sm" onClick={() => startEditing(selectedExpense)}><Pencil className="h-4 w-4 mr-1" />수정</Button>
-                  <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeleteTarget(selectedExpense)}><Trash2 className="h-4 w-4 mr-1" />삭제</Button>
+                  {isAdmin && <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeleteTarget(selectedExpense)}><Trash2 className="h-4 w-4 mr-1" />삭제</Button>}
                 </div>}
                 <div className="grid grid-cols-3 gap-2">
                   <div className="text-muted-foreground">청구일</div>

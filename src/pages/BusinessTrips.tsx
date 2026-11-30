@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BusinessTripDialog } from '@/components/trips/BusinessTripDialog';
+import { canEditPendingRequest } from '@/lib/approvalPermissions';
 import { Plane, Plus, MapPin, CalendarRange, Wallet, Users, BedDouble, Pencil, Trash2 } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -78,7 +79,7 @@ export default function BusinessTrips({ embedded = false }: { embedded?: boolean
     };
   }, [myTrips]);
 
-  const canEdit = (t: any) => isDirector || (t.user_id === profile?.id && t.status === 'pending');
+  const canEdit = (t: any) => isDirector || canEditPendingRequest(t.user_id, profile?.id, t.status);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;

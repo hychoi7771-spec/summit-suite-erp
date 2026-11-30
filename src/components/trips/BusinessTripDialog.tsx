@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { notifyUsers } from '@/lib/notifications';
+import { canEditPendingRequest } from '@/lib/approvalPermissions';
 
 export const TRANSPORT_OPTIONS = ['자차', 'KTX/기차', '고속버스', '항공', '법인차량', '기타'];
 
@@ -107,14 +108,13 @@ export function BusinessTripDialog({ open, onOpenChange, onCreated, trip }: Prop
 
   const handleSubmit = async () => {
     if (!profile) return;
+    if (trip && userRole !== 'ceo' && userRole !== 'general_director' && !canEditPendingRequest(trip.user_id, profile.id, trip.status)) return;
     setSubmitting(true);
 
     // 수정 모드: 승인 전 본인 신청만 내용 갱신
     if (trip) {
-      const { error } = await (supabase.from('business_trips' as any) as any).update(payload()).eq('id', trip.id);
-      if (!error && trip.approval_id) {
-        await supabase.from('approvals').update({ title: summary(), content: contentText() }).eq('id', trip.approval_id);
-      }
+      // A database trigger updates the linked approval atomically.
+      const { error } = await supabase.from('business_trips').update(payload()).eq('id', trip.id).select('id').single();
       setSubmitting(false);
       if (error) {
         toast({ title: '수정 실패', description: error.message, variant: 'destructive' });

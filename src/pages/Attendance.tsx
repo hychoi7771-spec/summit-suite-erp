@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, Fragment } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { leaveExpiryNotice } from '@/lib/leaveCycle';
+import { canEditPendingRequest } from '@/lib/approvalPermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +11,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Users, Clock, CheckCircle2, XCircle, Trash2, Loader2, CalendarCheck } from 'lucide-react';
+import { Plus, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Users, Clock, CheckCircle2, XCircle, Trash2, Loader2, CalendarCheck, Pencil } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -66,6 +67,7 @@ export default function Attendance() {
   const [profiles, setProfiles] = useState<any[]>([]);
   const [userRoles, setUserRoles] = useState<any[]>([]);
   const [showRequest, setShowRequest] = useState(false);
+  const [editRequest, setEditRequest] = useState<any | null>(null);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [year, setYear] = useState(new Date().getFullYear());
   const [recalculating, setRecalculating] = useState(false);
@@ -436,6 +438,7 @@ export default function Attendance() {
             myProfileId={profile?.id}
             isAdmin={isAdmin}
             onCancel={cancelMyRequest}
+            onEdit={req => { setEditRequest(req); setShowRequest(true); }}
             onDelete={isAdmin ? deleteRequest : undefined}
           />
 
@@ -536,7 +539,7 @@ export default function Attendance() {
         )}
       </Tabs>
 
-      <LeaveRequestDialog open={showRequest} onOpenChange={setShowRequest} onCreated={fetchData} />
+      <LeaveRequestDialog open={showRequest} request={editRequest} onOpenChange={open => { setShowRequest(open); if (!open) setEditRequest(null); }} onCreated={fetchData} />
     </div>
   );
 }
@@ -551,7 +554,7 @@ const ROLE_LABEL: Record<string, string> = {
 
 function TeamLeaveTable({
   balances, allBalances = [], profiles, userRoles, requests, year, onYearChange, myProfileId,
-  isAdmin, onCancel, onDelete,
+  isAdmin, onCancel, onDelete, onEdit,
 }: {
   balances: any[];
   allBalances?: any[];
@@ -564,6 +567,7 @@ function TeamLeaveTable({
   isAdmin?: boolean;
   onCancel?: (id: string) => void;
   onDelete?: (req: any) => void;
+  onEdit?: (req: any) => void;
 }) {
 
   
@@ -777,6 +781,7 @@ function TeamLeaveTable({
                       <Badge variant="outline" className={STATUS_STYLE[req.status] ?? ''}>{STATUS_LABEL[req.status] ?? req.status}</Badge>
                       {req.reason && <span className="text-muted-foreground truncate max-w-[160px] sm:max-w-[220px]">· {req.reason}</span>}
                       <span className="ml-auto flex items-center gap-1">
+                        {onEdit && canEditPendingRequest(req.user_id, myProfileId, req.status) && <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onEdit(req)}><Pencil className="h-3 w-3 mr-1" />수정</Button>}
                         {canCancel && (
                           <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onCancel!(req.id)}>{cancelLabel}</Button>
                         )}

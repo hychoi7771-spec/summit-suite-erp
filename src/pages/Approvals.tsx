@@ -26,6 +26,9 @@ import { notifyAdmins, notifyUser } from '@/lib/notifications';
 import { AttachmentViewer, AttachmentEntry, getExt } from '@/components/approvals/AttachmentViewer';
 import { APPROVAL_CATEGORIES, getCategoryByKey, type ApprovalCategoryKey } from '@/lib/approvalCategories';
 import BusinessTrips from '@/pages/BusinessTrips';
+import { canEditPendingRequest } from '@/lib/approvalPermissions';
+import { LeaveRequestDialog } from '@/components/attendance/LeaveRequestDialog';
+import { BusinessTripDialog } from '@/components/trips/BusinessTripDialog';
 
 const ALLOWED_EXTS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'png', 'jpg', 'jpeg', 'gif', 'webp'];
 const ATTACH_ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp';
@@ -127,6 +130,8 @@ export default function Approvals() {
   const [form, setForm] = useState({ title: '', type: 'document' as string, content: '', subcategory: '' as string });
   const [createFiles, setCreateFiles] = useState<File[]>([]);
   const [editTarget, setEditTarget] = useState<any>(null);
+  const [editLeave, setEditLeave] = useState<any>(null);
+  const [editTrip, setEditTrip] = useState<any>(null);
   const [editForm, setEditForm] = useState({ title: '', type: 'document' as string, content: '' });
   const [editAttachments, setEditAttachments] = useState<AttachmentEntry[]>([]);
   const [editNewFiles, setEditNewFiles] = useState<File[]>([]);
@@ -390,7 +395,19 @@ export default function Approvals() {
     fetchData();
   };
 
-  const openEdit = (approval: any) => {
+  const openEdit = async (approval: any) => {
+    if (!canEditPendingRequest(approval.requester_id, profile?.id, approval.status)) return;
+    if (approval.type === 'leave' || approval.type === 'trip') {
+      const { data, error } = approval.type === 'leave'
+        ? await supabase.from('leave_requests').select('*').eq('approval_id', approval.id).maybeSingle()
+        : await supabase.from('business_trips').select('*').eq('approval_id', approval.id).maybeSingle();
+      if (error) { toast({ title: '신청을 불러오지 못했습니다', description: error.message, variant: 'destructive' }); return; }
+      if (data) {
+        setSelectedApproval(null);
+        if (approval.type === 'leave') setEditLeave(data); else setEditTrip(data);
+        return;
+      }
+    }
     setEditTarget(approval);
     setEditForm({ title: approval.title, type: approval.type, content: approval.content || '' });
     setEditAttachments(parseAttachments(approval.attachment_urls));
@@ -398,7 +415,7 @@ export default function Approvals() {
   };
 
   const handleSaveEdit = async () => {
-    if (!editTarget) return;
+    if (!editTarget || !canEditPendingRequest(editTarget.requester_id, profile?.id, editTarget.status)) return;
     if (!editForm.title.trim()) {
       toast({ title: '제목을 입력해주세요', variant: 'destructive' });
       return;
@@ -417,7 +434,7 @@ export default function Approvals() {
         content: editForm.content,
         attachment_urls: serializeAttachments(merged),
       })
-      .eq('id', editTarget.id);
+      .eq('id', editTarget.id).eq('status', 'pending').select('id').single();
     setUploading(false);
     if (error) { toast({ title: '수정 실패', description: error.message, variant: 'destructive' }); return; }
     toast({ title: '결재가 수정되었습니다' });
@@ -732,6 +749,8 @@ export default function Approvals() {
       />
 
       {/* Edit Dialog */}
+      <LeaveRequestDialog open={!!editLeave} request={editLeave} onOpenChange={open => { if (!open) setEditLeave(null); }} onCreated={fetchData} />
+      <BusinessTripDialog open={!!editTrip} trip={editTrip} onOpenChange={open => { if (!open) setEditTrip(null); }} onCreated={fetchData} />
       <Dialog open={!!editTarget} onOpenChange={(o) => !o && setEditTarget(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
@@ -747,6 +766,7 @@ export default function Approvals() {
                   <SelectItem value="expense">경비 결재</SelectItem>
                   <SelectItem value="project">프로젝트 제출</SelectItem>
                   <SelectItem value="leave">휴가/근태 신청</SelectItem>
+                  <SelectItem value="trip">출장 신청</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -839,7 +859,7 @@ function ApprovalDetail({ approval, steps, profiles, currentProfileId, onClose, 
   const attachments = parseAttachments(approval.attachment_urls);
 
   const isCurrentApprover = approval.current_approver_id === currentProfileId && approval.status === 'pending';
-  const isOwnerPending = approval.requester_id === currentProfileId && approval.status === 'pending';
+  const isOwnerPending = canEditPendingRequest(approval.requester_id, currentProfileId, approval.status);
   const canDelete = isAdmin || isOwnerPending;
   const canEdit = isOwnerPending;
 

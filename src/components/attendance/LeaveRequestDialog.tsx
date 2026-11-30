@@ -12,11 +12,14 @@ import { differenceInCalendarDays } from 'date-fns';
 import { notifyUsers, notifyAdmins } from '@/lib/notifications';
 import { eachDayOfInterval, format } from 'date-fns';
 import { isNonWorkingDay, loadCompanyHolidays } from '@/lib/holidays';
+import { canEditPendingRequest } from '@/lib/approvalPermissions';
+import type { Tables } from '@/integrations/supabase/types';
 
 interface LeaveRequestDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
+  request?: Tables<'leave_requests'> | null;
 }
 
 const LEAVE_TYPES_FULL = [
@@ -50,7 +53,7 @@ const HALF_DAY_TIME_NOTE: Record<string, string> = {
   half_day_pm: HALF_DAY_PERIODS.half_day_pm.note,
 };
 
-export function LeaveRequestDialog({ open, onOpenChange, onCreated }: LeaveRequestDialogProps) {
+export function LeaveRequestDialog({ open, onOpenChange, onCreated, request }: LeaveRequestDialogProps) {
   const { profile, userRole } = useAuth();
   const { toast } = useToast();
   const [submitting, setSubmitting] = useState(false);
@@ -75,11 +78,16 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated }: LeaveReque
   useEffect(() => {
     if (open) {
       const today = new Date().toISOString().slice(0, 10);
-      setForm({ leave_type: defaultType, start_date: today, end_date: today, reason: '' });
+      setForm(request ? {
+        leave_type: request.leave_type === 'half_day' ? (request.half_day_period === 'am' ? 'half_day_am' : 'half_day_pm') : request.leave_type,
+        start_date: request.start_date,
+        end_date: request.end_date,
+        reason: (request.reason || '').replace(/^\[(오전|오후)반차\][^\n]*(\n|$)/, ''),
+      } : { leave_type: defaultType, start_date: today, end_date: today, reason: '' });
       loadCompanyHolidays();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultType]);
+  }, [open, defaultType, request]);
 
   const isHalfDay = form.leave_type === 'half_day' || form.leave_type === 'half_day_am' || form.leave_type === 'half_day_pm';
 
@@ -106,6 +114,7 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated }: LeaveReque
 
   const handleSubmit = async () => {
     if (!profile) return;
+    if (request && !canEditPendingRequest(request.user_id, profile.id, request.status)) return;
     if (!form.start_date || !form.end_date) {
       toast({ title: '기간을 입력해주세요', variant: 'destructive' });
       return;
@@ -129,6 +138,26 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated }: LeaveReque
     const days = computeDays();
     const typeLabel = LEAVE_TYPES.find(t => t.value === form.leave_type)?.label || '휴가';
     const isCeo = userRole === 'ceo';
+
+    if (request) {
+      const { error } = await supabase.from('leave_requests').update({
+        leave_type: actualLeaveType as any,
+        start_date: form.start_date,
+        end_date: isHalfDay ? form.start_date : form.end_date,
+        days,
+        reason: reasonWithNote || null,
+        half_day_period: halfDayPeriod,
+      }).eq('id', request.id).eq('status', 'pending').select('id').single();
+      setSubmitting(false);
+      if (error) {
+        toast({ title: '수정 실패', description: '승인 상태가 변경되었거나 저장할 수 없습니다. 새로 확인해주세요.', variant: 'destructive' });
+        return;
+      }
+      toast({ title: '휴가 신청이 수정되었습니다' });
+      onOpenChange(false);
+      onCreated();
+      return;
+    }
 
     let approvalId: string | null = null;
 
@@ -284,7 +313,7 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated }: LeaveReque
           eachDayOfInterval({ start: new Date(start), end: new Date(end) }).forEach(d => {
             const key = format(d, 'yyyy-MM-dd');
             if (!dayMap.has(key)) dayMap.set(key, new Set());
-            dayMap.get(key)!.add(uid);
+            dayMap.get(key)?.add(uid);
           });
         };
         addRange(profile.id, form.start_date, form.end_date);
@@ -323,7 +352,7 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated }: LeaveReque
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>휴가 / 연차 신청</DialogTitle>
+          <DialogTitle>{request ? '휴가 / 연차 신청 수정' : '휴가 / 연차 신청'}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
@@ -384,7 +413,7 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated }: LeaveReque
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>취소</Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '신청 중...' : '결재 요청'}
+            {submitting ? '저장 중...' : request ? '수정 내용 저장' : '결재 요청'}
           </Button>
         </DialogFooter>
       </DialogContent>
