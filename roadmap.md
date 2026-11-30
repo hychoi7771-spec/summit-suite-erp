@@ -1,5 +1,8 @@
 # SVG interaction effects
 
+# Selected security findings
+- [x] Fix only the six selected access-policy findings covering surveys, votes, report reactions, sales channels, promotions, and calendar events; verified unapproved denial, approved-staff reads, valid anonymous voting, invalid-option rejection, cleanup, a rescan with none of the six present, and finding status updates.
+
 # Expense administration
 - [x] Add a separate accounting-subject field with document-driven auto-fill, detail/voucher/export display, and focused tests; verified advertising-quote auto-fill (광고선전비, ₩120,000), saved detail/A4, CSV export, 17 passing tests and temporary-data cleanup.
 - [x] Allow multiple receipt, quotation and payment-account attachments on expense vouchers; verified real two-document auto-fill, save/reload, edit preservation, desktop/mobile image reads, two-file ZIP export, 25 passing tests and successful build. Temporary records removed.

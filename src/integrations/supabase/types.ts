@@ -2761,6 +2761,10 @@ export type Database = {
         Args: { _profile_id: string; _today?: string }
         Returns: undefined
       }
+      can_cast_survey_vote: {
+        Args: { _option_id: string; _survey_id: string }
+        Returns: boolean
+      }
       can_read_expense: {
         Args: { _confidential: boolean; _submitter: string; _viewers: string[] }
         Returns: boolean
