@@ -64,6 +64,13 @@
       "when": 1796015860447,
       "tag": "0008_restrict_selected_shared_data_and_validate_votes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796016062183,
+      "tag": "0009_restore_existing_staff_shared_access",
+      "breakpoints": true
     }
   ]
 }
