@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Expense PDF previews render authorized signed-file bytes locally with PDF.js, preserving receipt access rules and avoiding browser PDF-plugin dependence.
+
 - Determine monthly leave mode from hire date and the displayed period, not a positive balance, so newly hired staff with zero accrued days are classified correctly.
 
 - Shared navigation uses the decorative NavGlyph SVG component and semantic CSS tokens; this keeps interaction artwork consistent without changing link names or permissions.

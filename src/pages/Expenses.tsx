@@ -675,7 +675,7 @@ export default function Expenses() {
       </Card>
 
       <Dialog open={!!selectedExpense} onOpenChange={(o) => !o && setSelectedExpense(null)}>
-        <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto">
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-4xl max-h-[92vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader>
             <DialogTitle>경비 청구 상세</DialogTitle>
           </DialogHeader>
@@ -684,7 +684,7 @@ export default function Expenses() {
             const receiptUrls = expenseReceiptUrls(selectedExpense);
             const canApprove = userRole === 'ceo' || userRole === 'general_director';
             return (
-              <div className="space-y-3 text-sm">
+              <div className="space-y-3 text-sm min-w-0">
                 {canEditExpense(userRole, selectedExpense.submitted_by, profile?.id, selectedExpense.status) && <div className="flex justify-end gap-2">
                   <Button variant="outline" size="sm" onClick={() => startEditing(selectedExpense)}><Pencil className="h-4 w-4 mr-1" />수정</Button>
                   {isAdmin && <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeleteTarget(selectedExpense)}><Trash2 className="h-4 w-4 mr-1" />삭제</Button>}
