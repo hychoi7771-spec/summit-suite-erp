@@ -3,7 +3,7 @@
 - Shared navigation uses the decorative NavGlyph SVG component and semantic CSS tokens; this keeps interaction artwork consistent without changing link names or permissions.
 - Shared button SVG feedback is decorative and pointer-triggered, with reduced-motion overrides; this preserves existing actions and accessible labels.
 - Expense row and receipt access share database-enforced visibility rules; the private receipts bucket issues signed URLs only for authorized audiences, so exports and direct file access cannot bypass confidential settings.
-- Expense creation, pending-author editing and administrator editing share the voucher form; updates preserve submitter, approval status and the existing receipt unless replaced, while database policies and triggers authorize mutations.
+- Expense creation, pending-author editing and administrator editing share the voucher form; updates preserve submitter and approval status, retain existing attachments unless individually removed, and keep receipt_url synchronized with the first receipt_urls entry for legacy readers while database policies and triggers authorize mutations.
 - Pending request edits use a shared ownership/status predicate; linked leave and trip edits use their structured forms and database-atomic approval synchronization to prevent stale approval details and approval races.
 - Voucher positions are stored per expense independently of account roles, with legacy-only role fallback; document edits must never grant permissions.
 - Selected company-shared reads require protected approved_staff membership through is_approved_staff(); admin account creation grants membership server-side, never from signup metadata, to preserve collaboration without admitting self-signups.

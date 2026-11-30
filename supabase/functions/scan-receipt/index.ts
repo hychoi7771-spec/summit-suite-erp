@@ -1,9 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { GatewayError, PaymentRequiredError, RateLimitError, streamResponse } from "npm:@lovable.dev/ai-gateway@0.1.16";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -11,10 +8,11 @@ const json = (body: unknown, status = 200) =>
 const schema = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "date", "category", "items"],
+  required: ["document_type", "title", "date", "category", "items", "bank_name", "bank_account_number", "bank_account_holder"],
   properties: {
+    document_type: { type: "string", enum: ["receipt", "quote", "bank_account", "other"] },
     title: { type: ["string", "null"], description: "짧은 지출 제목 (예: 매장 진열소품 구매)" },
-    date: { type: ["string", "null"], description: "영수증 날짜 YYYY-MM-DD" },
+    date: { type: ["string", "null"], description: "문서 날짜 YYYY-MM-DD" },
     category: { type: ["string", "null"], enum: ["샘플링", "마케팅", "일반", "출장", "장비", null] },
     items: {
       type: "array",
@@ -29,11 +27,14 @@ const schema = {
         },
       },
     },
+    bank_name: { type: ["string", "null"], description: "결제계좌 은행명" },
+    bank_account_number: { type: ["string", "null"], description: "결제계좌 번호. 숫자와 하이픈을 유지" },
+    bank_account_holder: { type: ["string", "null"], description: "결제계좌 예금주" },
   },
 };
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) return json({ error: "로그인이 필요합니다." }, 401);
@@ -43,70 +44,57 @@ Deno.serve(async (req) => {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData?.user) return json({ error: "로그인이 필요합니다." }, 401);
 
-    const { image, mimeType, filename } = await req.json();
-    if (!image || typeof image !== "string") return json({ error: "영수증 파일이 없습니다." }, 400);
-
-    const apiKey = Deno.env.get("LOVABLE_API_KEY");
-    if (!apiKey) return json({ error: "AI 설정이 없습니다." }, 500);
+    const body = await req.json();
+    const image = body?.image;
+    const mimeType = body?.mimeType;
+    const filename = typeof body?.filename === "string" ? body.filename.slice(0, 255) : "document";
+    if (!image || typeof image !== "string") return json({ error: "문서 파일이 없습니다." }, 400);
+    if (typeof mimeType !== "string" || (!mimeType.startsWith("image/") && mimeType !== "application/pdf")) {
+      return json({ error: "이미지 또는 PDF 파일만 읽을 수 있습니다." }, 400);
+    }
 
     const filePart = mimeType === "application/pdf"
-      ? { type: "input_file", filename: filename || "receipt.pdf", file_data: `data:application/pdf;base64,${image}` }
-      : { type: "input_image", image_url: `data:${mimeType || "image/jpeg"};base64,${image}` };
+      ? { type: "input_file", filename: filename || "document.pdf", file_data: `data:application/pdf;base64,${image}` }
+      : { type: "input_image", image_url: `data:${mimeType};base64,${image}` };
 
-    const res = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Lovable-API-Key": apiKey, "X-Lovable-AIG-SDK": "fetch" },
-      body: JSON.stringify({
-        model: "openai/gpt-6-astra",
-        stream: true,
-        store: false,
-        reasoning: { effort: "low", summary: "auto" },
-        include: ["reasoning.encrypted_content"],
-        text: { format: { type: "json_schema", name: "receipt", strict: true, schema } },
-        input: [{
-          role: "user",
-          content: [
-            { type: "input_text", text: "이 영수증(또는 지출 증빙)에서 구매 품목별 이름과 금액(원, 정수)을 읽어 지출결의서 내역으로 정리해줘. 품목이 안 보이면 상호명과 합계 금액 1줄로. 날짜와 적절한 분류, 짧은 한국어 제목도 추정해줘." },
-            filePart,
-          ],
-        }],
-      }),
+    const stream = await streamResponse({
+      model: "openai/gpt-6-astra",
+      store: false,
+      reasoning: { effort: "low", summary: "auto" },
+      include: ["reasoning.encrypted_content"],
+      text: { format: { type: "json_schema", name: "expense_document", strict: true, schema } },
+      input: [{
+        role: "user",
+        content: [
+          {
+            type: "input_text",
+            text: "첨부 문서를 영수증(receipt), 견적서(quote), 결제계좌 사본(bank_account), 기타(other)로 구분해줘. 영수증과 견적서는 품목별 이름과 금액(원, 정수), 문서 날짜, 적절한 지출 분류, 짧은 한국어 제목을 읽어줘. 품목이 안 보이면 공급자 또는 상호명과 합계 금액 1줄로 정리해줘. 결제계좌 사본이나 통장 사본은 은행명, 계좌번호, 예금주를 정확히 읽고 items는 빈 배열로 둬줘. 해당하지 않는 필드는 null로 반환하고 보이지 않는 정보를 추측하지 마.",
+          },
+          filePart,
+        ],
+      }],
     });
 
-    if (!res.ok || !res.body) {
-      const t = await res.text();
-      console.error("gateway error", res.status, t);
-      if (res.status === 429) return json({ error: "요청이 많아요. 잠시 후 다시 시도해주세요." }, 429);
-      if (res.status === 402) return json({ error: "AI 사용 크레딧이 부족합니다." }, 402);
-      return json({ error: "영수증을 읽지 못했어요. 직접 입력해주세요." }, res.status >= 500 ? 502 : res.status);
-    }
-
-    // Read SSE stream and collect output text
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = "";
     let out = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      const lines = buf.split("\n");
-      buf = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data:")) continue;
-        const d = line.slice(5).trim();
-        if (!d || d === "[DONE]") continue;
-        try {
-          const ev = JSON.parse(d);
-          if (ev.type === "response.output_text.delta") out += ev.delta;
-          if (ev.type === "response.failed" || ev.type === "error") console.error("stream error", d);
-        } catch { /* ignore */ }
-      }
+    for await (const event of stream) {
+      if (event.type === "response.output_text.delta") out += event.delta;
     }
-    if (!out.trim()) return json({ error: "영수증을 읽지 못했어요. 직접 입력해주세요." }, 422);
-    return json(JSON.parse(out));
-  } catch (e) {
-    console.error(e);
-    return json({ error: "영수증을 읽지 못했어요. 직접 입력해주세요." }, 500);
+    if (!out.trim()) return json({ error: "문서를 읽지 못했어요. 직접 입력해주세요." }, 422);
+
+    try {
+      return json(JSON.parse(out));
+    } catch {
+      console.error("document scan returned non-JSON output");
+      return json({ error: "문서 내용을 확인하지 못했어요. 직접 입력해주세요." }, 422);
+    }
+  } catch (error) {
+    if (error instanceof RateLimitError) return json({ error: "요청이 많아요. 잠시 후 다시 시도해주세요." }, 429);
+    if (error instanceof PaymentRequiredError) return json({ error: "AI 사용 크레딧이 부족합니다." }, 402);
+    if (error instanceof GatewayError) {
+      console.error("document scan gateway error", error.code, error.ids);
+      return json({ error: "문서를 읽지 못했어요. 직접 입력해주세요." }, error.httpStatus && error.httpStatus < 500 ? error.httpStatus : 502);
+    }
+    console.error("document scan error", error);
+    return json({ error: "문서를 읽지 못했어요. 직접 입력해주세요." }, 500);
   }
 });

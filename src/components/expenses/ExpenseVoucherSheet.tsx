@@ -34,11 +34,14 @@ interface Props {
   position?: string | null;
   items: VoucherItem[];
   date: string; // YYYY-MM-DD
+  bankName?: string | null;
+  bankAccountNumber?: string | null;
+  bankAccountHolder?: string | null;
   approverLabels?: string[];
   approvedBy?: Record<string, string>;
 }
 
-export function ExpenseVoucherSheet({ title, name, department, position, items, date, approverLabels = ['담당', '대표'], approvedBy = {} }: Props) {
+export function ExpenseVoucherSheet({ title, name, department, position, items, date, bankName, bankAccountNumber, bankAccountHolder, approverLabels = ['담당', '대표'], approvedBy = {} }: Props) {
   const total = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const rows = [...items, ...Array(Math.max(0, 8 - items.length)).fill(null)];
   const [y, m, d] = (date || '').split('-');
@@ -88,6 +91,10 @@ export function ExpenseVoucherSheet({ title, name, department, position, items, 
           <tr>
             <td className={`${head} w-24`}>제 목</td>
             <td colSpan={3} className={cell}>{title}</td>
+          </tr>
+          <tr>
+            <td className={head}>결제계좌</td>
+            <td colSpan={3} className={cell}>{[bankName, bankAccountNumber, bankAccountHolder].filter(Boolean).join(' / ')}</td>
           </tr>
           <tr>
             <td rowSpan={rows.length + 2} className={head}>내 역</td>

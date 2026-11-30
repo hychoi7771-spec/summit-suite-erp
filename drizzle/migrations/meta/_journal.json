@@ -43,6 +43,13 @@
       "when": 1796009270668,
       "tag": "0005_pending_author_edits_and_linked_request_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796014358248,
+      "tag": "0006_add_expense_attachments_and_payment_account",
+      "breakpoints": true
     }
   ]
 }

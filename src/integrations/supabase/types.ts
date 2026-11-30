@@ -936,6 +936,9 @@ export type Database = {
         Row: {
           allowed_viewer_ids: string[]
           amount: number
+          bank_account_holder: string | null
+          bank_account_number: string | null
+          bank_name: string | null
           category: Database["public"]["Enums"]["expense_category"]
           created_at: string
           date: string
@@ -947,6 +950,7 @@ export type Database = {
           payment_method: Database["public"]["Enums"]["payment_method"]
           position: string | null
           receipt_url: string | null
+          receipt_urls: string[]
           status: Database["public"]["Enums"]["expense_status"]
           submitted_by: string
           title: string | null
@@ -955,6 +959,9 @@ export type Database = {
         Insert: {
           allowed_viewer_ids?: string[]
           amount: number
+          bank_account_holder?: string | null
+          bank_account_number?: string | null
+          bank_name?: string | null
           category: Database["public"]["Enums"]["expense_category"]
           created_at?: string
           date?: string
@@ -966,6 +973,7 @@ export type Database = {
           payment_method?: Database["public"]["Enums"]["payment_method"]
           position?: string | null
           receipt_url?: string | null
+          receipt_urls?: string[]
           status?: Database["public"]["Enums"]["expense_status"]
           submitted_by: string
           title?: string | null
@@ -974,6 +982,9 @@ export type Database = {
         Update: {
           allowed_viewer_ids?: string[]
           amount?: number
+          bank_account_holder?: string | null
+          bank_account_number?: string | null
+          bank_name?: string | null
           category?: Database["public"]["Enums"]["expense_category"]
           created_at?: string
           date?: string
@@ -985,6 +996,7 @@ export type Database = {
           payment_method?: Database["public"]["Enums"]["payment_method"]
           position?: string | null
           receipt_url?: string | null
+          receipt_urls?: string[]
           status?: Database["public"]["Enums"]["expense_status"]
           submitted_by?: string
           title?: string | null

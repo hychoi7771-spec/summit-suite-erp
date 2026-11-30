@@ -11,15 +11,17 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Plus, Clock, CheckCircle, DollarSign, Image, Receipt, Sparkles, Trash2, Pencil, Printer, Loader2 } from 'lucide-react';
+import { Plus, Clock, CheckCircle, DollarSign, Image, Receipt, Sparkles, Trash2, Pencil, Printer, Loader2, Paperclip, FileText, X } from 'lucide-react';
 import { ExpenseVoucherSheet, printVoucher, type VoucherItem } from '@/components/expenses/ExpenseVoucherSheet';
+import { ExpenseReceiptList } from '@/components/expenses/ExpenseReceiptList';
+import { applyScannedVoucherFields, expenseReceiptUrls, mergeScannedItems, scannedVoucherItems } from '@/lib/expenseDocuments';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { PageSkeleton } from '@/components/shared/PageSkeleton';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { openReceipt, useSignedReceiptUrl } from '@/lib/receiptUrl';
+import { openReceipt } from '@/lib/receiptUrl';
 import { Constants } from '@/integrations/supabase/types';
 import { notifyAdmins, notifyUser } from '@/lib/notifications';
 import ExpenseExportDialog from '@/components/expenses/ExpenseExportDialog';
@@ -71,14 +73,14 @@ export default function Expenses() {
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  const [existingReceiptUrls, setExistingReceiptUrls] = useState<string[]>([]);
   const [selectedExpense, setSelectedExpense] = useState<any | null>(null);
   const [visibility, setVisibility] = useState<ExpenseVisibility>({ is_confidential: false, allowed_viewer_ids: [] });
   const [detailVisibility, setDetailVisibility] = useState<ExpenseVisibility>({ is_confidential: false, allowed_viewer_ids: [] });
   const [savingVisibility, setSavingVisibility] = useState(false);
-  const selectedReceiptUrl = useSignedReceiptUrl(selectedExpense?.receipt_url);
   const [form, setForm] = useState({ amount: '', category: '' as string, description: '', payment_method: 'personal' as PaymentMethodValue });
-  const [voucher, setVoucher] = useState({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST() });
+  const [voucher, setVoucher] = useState({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST(), bankName: '', bankAccountNumber: '', bankAccountHolder: '' });
   const [items, setItems] = useState<VoucherItem[]>(emptyItems());
   const [scanning, setScanning] = useState(false);
   const [submitterRoles, setSubmitterRoles] = useState<Record<string, string>>({});
@@ -93,24 +95,43 @@ export default function Expenses() {
   const itemsTotal = validItems.reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const updateItem = (idx: number, patch: Partial<VoucherItem>) => setItems(list => list.map((it, i) => i === idx ? { ...it, ...patch } : it));
 
-  const handleReceiptChange = async (file: File | null) => {
-    setReceiptFile(file);
-    if (!file) return;
-    if (!file.type.startsWith('image/') && file.type !== 'application/pdf') return;
+  const handleReceiptChange = async (fileList: FileList | null) => {
+    const selected = Array.from(fileList || []).filter(file => file.type.startsWith('image/') || file.type === 'application/pdf');
+    const unique = selected.filter((file, index) => selected.findIndex(other => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified) === index);
+    if (unique.length === 0) {
+      if (fileList?.length) toast({ title: '이미지 또는 PDF 파일을 선택해주세요', variant: 'destructive' });
+      return;
+    }
+    setReceiptFiles(previous => [
+      ...previous,
+      ...unique.filter(file => !previous.some(other => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified)),
+    ]);
+
     setScanning(true);
-    try {
-      const image = await fileToBase64(file);
-      const { data, error } = await supabase.functions.invoke('scan-receipt', { body: { image, mimeType: file.type, filename: file.name } });
-      if (error || data?.error) throw new Error(data?.error || '영수증을 읽지 못했어요. 직접 입력해주세요.');
-      const scanned: VoucherItem[] = (data.items || []).filter((i: any) => i?.name).map((i: any) => ({ name: i.name, amount: Number(i.amount) || 0, note: i.note || '' }));
-      if (scanned.length) setItems(prev => [...prev.filter(p => p.name.trim()), ...scanned]);
-      setVoucher(v => ({ ...v, title: v.title || data.title || '', date: data.date && /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data.date : v.date }));
-      if (data.category && !form.category) { categoryTouched.current = true; setForm(f => ({ ...f, category: data.category })); }
-      toast({ title: '영수증 내용을 자동으로 채웠어요', description: '금액과 품목이 맞는지 확인해주세요.' });
-    } catch (e: any) {
-      toast({ title: '자동 입력 실패', description: e.message, variant: 'destructive' });
-    } finally {
-      setScanning(false);
+    let scannedCount = 0;
+    for (const file of unique) {
+      try {
+        const image = await fileToBase64(file);
+        const { data, error } = await supabase.functions.invoke('scan-receipt', { body: { image, mimeType: file.type, filename: file.name } });
+        if (error || data?.error) throw new Error(data?.error || '문서를 읽지 못했어요. 직접 입력해주세요.');
+        const scanned = scannedVoucherItems(data);
+        if (scanned.length) setItems(previous => mergeScannedItems(previous, scanned));
+        setVoucher(previous => ({ ...previous, ...applyScannedVoucherFields(previous, data) }));
+        if (data.category) {
+          setForm(previous => {
+            if (categoryTouched.current || previous.category) return previous;
+            categoryTouched.current = true;
+            return { ...previous, category: data.category };
+          });
+        }
+        scannedCount++;
+      } catch (e: any) {
+        toast({ title: `${file.name} 자동 입력 실패`, description: e.message, variant: 'destructive' });
+      }
+    }
+    setScanning(false);
+    if (scannedCount > 0) {
+      toast({ title: '문서 내용을 자동으로 채웠어요', description: `${scannedCount}개 파일의 품목·금액·계좌정보를 확인해주세요.` });
     }
   };
 
@@ -153,9 +174,10 @@ export default function Expenses() {
     setEditingExpense(null);
     setForm({ amount: '', category: '', description: '', payment_method: 'personal' });
     categoryTouched.current = false;
-    setVoucher({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST() });
+    setVoucher({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST(), bankName: '', bankAccountNumber: '', bankAccountHolder: '' });
     setItems(emptyItems());
-    setReceiptFile(null);
+    setReceiptFiles([]);
+    setExistingReceiptUrls([]);
     setVisibility({ is_confidential: false, allowed_viewer_ids: [] });
   };
 
@@ -165,9 +187,10 @@ export default function Expenses() {
     setEditingExpense(expense);
     setForm({ amount: String(expense.amount), category: expense.category, description: (() => { const its = Array.isArray(expense.items) ? expense.items : []; const auto = its.filter((i: VoucherItem) => i.name?.trim() && Number(i.amount) > 0).map((i: VoucherItem) => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'); return its.length && expense.description === auto ? '' : (expense.description || ''); })(), payment_method: expense.payment_method || 'personal' });
     categoryTouched.current = true;
-    setVoucher({ title: expense.title || expense.description?.split('\n')[0] || '경비', department: expense.department || '', position: expenseVoucherPosition(expense.position, submitterRoles[expense.submitted_by]), date: expense.date });
+    setVoucher({ title: expense.title || expense.description?.split('\n')[0] || '경비', department: expense.department || '', position: expenseVoucherPosition(expense.position, submitterRoles[expense.submitted_by]), date: expense.date, bankName: expense.bank_name || '', bankAccountNumber: expense.bank_account_number || '', bankAccountHolder: expense.bank_account_holder || '' });
     setItems(Array.isArray(expense.items) && expense.items.length ? expense.items.map((item: VoucherItem) => ({ ...item })) : [{ name: expense.description || expense.title || '경비', amount: expense.amount, note: '' }]);
-    setReceiptFile(null);
+    setReceiptFiles([]);
+    setExistingReceiptUrls(expenseReceiptUrls(expense));
     setVisibility({ is_confidential: expense.is_confidential ?? false, allowed_viewer_ids: expense.allowed_viewer_ids ?? [] });
     setDialogOpen(true);
   };
@@ -208,19 +231,22 @@ export default function Expenses() {
     if (!voucher.title.trim() || !voucher.date || !form.category || validItems.length === 0) return;
     setSubmitting(true);
 
-    let receiptUrl: string | null = editingExpense?.receipt_url || null;
+    const receiptUrls = [...existingReceiptUrls];
+    const uploadedPaths: string[] = [];
 
-    if (receiptFile) {
-      const ext = receiptFile.name.split('.').pop();
-      const path = `expenses/${user.id}/${Date.now()}.${ext}`;
-      const { data, error } = await supabase.storage.from('receipts').upload(path, receiptFile);
+    for (const file of receiptFiles) {
+      const ext = (file.name.split('.').pop() || 'bin').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'bin';
+      const path = `expenses/${user.id}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+      const { data, error } = await supabase.storage.from('receipts').upload(path, file);
       if (error) {
-        toast({ title: '영수증 업로드 실패', description: error.message, variant: 'destructive' });
+        if (uploadedPaths.length) await supabase.storage.from('receipts').remove(uploadedPaths);
+        toast({ title: '첨부파일 업로드 실패', description: `${file.name}: ${error.message}`, variant: 'destructive' });
         setSubmitting(false);
         return;
       }
       // 비공개 버킷: 공개 URL 대신 경로만 저장하고, 열람 시 서명 URL을 발급합니다.
-      receiptUrl = data.path;
+      uploadedPaths.push(data.path);
+      receiptUrls.push(data.path);
     }
 
     const isCeo = userRole === 'ceo';
@@ -237,7 +263,11 @@ export default function Expenses() {
       items: validItems as any,
       date: voucher.date,
       ...expenseVisibilityPayload(visibility),
-      receipt_url: receiptUrl,
+      receipt_url: receiptUrls[0] || null,
+      receipt_urls: receiptUrls,
+      bank_name: voucher.bankName.trim() || null,
+      bank_account_number: voucher.bankAccountNumber.trim() || null,
+      bank_account_holder: voucher.bankAccountHolder.trim() || null,
       payment_method: form.payment_method as any,
     };
     const { error } = editingExpense
@@ -245,6 +275,7 @@ export default function Expenses() {
       : await supabase.from('expenses').insert({ ...payload, submitted_by: profile.id, status: (autoApproved ? 'Approved' : 'Pending') as any });
 
     if (error) {
+      if (uploadedPaths.length) await supabase.storage.from('receipts').remove(uploadedPaths);
       toast({ title: editingExpense ? '지출 수정 실패' : '경비 등록 실패', description: error.message, variant: 'destructive' });
     } else {
       if (editingExpense) {
@@ -327,24 +358,46 @@ export default function Expenses() {
               <div className="grid lg:grid-cols-[minmax(0,420px)_1fr] gap-6 mt-2">
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label>영수증 사진 (첨부하면 내역이 자동으로 채워져요)</Label>
-                    {editingExpense?.receipt_url && <Button variant="link" className="h-auto p-0 text-xs" onClick={() => openReceipt(editingExpense.receipt_url)}>기존 영수증 보기</Button>}
+                    <Label>증빙 파일 (영수증 · 견적서 · 결제계좌 사본)</Label>
+                    <p className="text-xs text-muted-foreground">여러 파일을 선택하면 문서 종류에 따라 품목·금액·계좌정보를 자동으로 채웁니다.</p>
                     <div className="border-2 border-dashed border-border rounded-lg p-4 text-center">
-                      <input type="file" accept="image/*,.pdf" className="hidden" id="receipt-upload" onChange={e => handleReceiptChange(e.target.files?.[0] || null)} />
-                      <label htmlFor="receipt-upload" className="cursor-pointer">
+                      <input type="file" multiple accept="image/*,.pdf" className="hidden" id="receipt-upload" disabled={scanning || submitting} onChange={e => { void handleReceiptChange(e.target.files); e.currentTarget.value = ''; }} />
+                      <label htmlFor="receipt-upload" className={scanning || submitting ? 'cursor-wait' : 'cursor-pointer'}>
                         {scanning ? (
-                          <div className="flex items-center justify-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />영수증 읽는 중...</div>
-                        ) : receiptFile ? (
-                          <div className="flex items-center justify-center gap-2 text-sm"><Image className="h-4 w-4 text-success" /><span className="truncate">{receiptFile.name}</span></div>
+                          <div className="flex items-center justify-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" />문서를 순서대로 읽는 중...</div>
                         ) : (
                           <div className="flex flex-col items-center gap-1">
                             <Sparkles className="h-6 w-6 text-primary" />
-                            <span className="text-sm">클릭하여 영수증 업로드</span>
-                            <span className="text-xs text-muted-foreground">이미지 또는 PDF · 품목과 금액 자동 입력</span>
+                            <span className="text-sm">클릭하여 파일 추가</span>
+                            <span className="text-xs text-muted-foreground">이미지 또는 PDF · 여러 파일 선택 가능</span>
                           </div>
                         )}
                       </label>
                     </div>
+                    {existingReceiptUrls.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-medium text-muted-foreground">기존 첨부 {existingReceiptUrls.length}개</p>
+                        {existingReceiptUrls.map((url, index) => (
+                          <div key={url} className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs">
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            <Button type="button" variant="link" className="h-auto min-w-0 flex-1 justify-start p-0 text-xs" onClick={() => openReceipt(url)}>기존 첨부 {index + 1}</Button>
+                            <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={`기존 첨부 ${index + 1} 제거`} onClick={() => setExistingReceiptUrls(urls => urls.filter(item => item !== url))}><X className="h-3.5 w-3.5" /></Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {receiptFiles.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-medium text-muted-foreground">새 첨부 {receiptFiles.length}개</p>
+                        {receiptFiles.map((file, index) => (
+                          <div key={`${file.name}-${file.lastModified}-${file.size}`} className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs">
+                            <Image className="h-3.5 w-3.5 shrink-0 text-success" />
+                            <span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
+                            <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={`${file.name} 제거`} disabled={scanning} onClick={() => setReceiptFiles(files => files.filter((_, fileIndex) => fileIndex !== index))}><X className="h-3.5 w-3.5" /></Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <Label>제목</Label>
@@ -383,6 +436,14 @@ export default function Expenses() {
                     </div>
                   </div>
                   <div className="space-y-2">
+                    <Label>결제계좌 (계좌 사본에서 자동 입력)</Label>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <Input aria-label="은행명" placeholder="은행명" value={voucher.bankName} onChange={e => setVoucher(v => ({ ...v, bankName: e.target.value }))} />
+                      <Input aria-label="계좌번호" placeholder="계좌번호" value={voucher.bankAccountNumber} onChange={e => setVoucher(v => ({ ...v, bankAccountNumber: e.target.value }))} />
+                      <Input aria-label="예금주" placeholder="예금주" value={voucher.bankAccountHolder} onChange={e => setVoucher(v => ({ ...v, bankAccountHolder: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
                     <Label>내역 (적요 · 금액 · 비고)</Label>
                     <div className="space-y-2">
                       {items.map((it, idx) => (
@@ -408,7 +469,7 @@ export default function Expenses() {
                 </div>
                 <div className="rounded-xl border bg-muted/30 p-2 overflow-x-auto">
                   <p className="text-xs text-muted-foreground px-2 pb-2">미리보기 · A4 실제 사이즈 · 입력하는 대로 서식이 채워집니다</p>
-                  <ExpenseVoucherSheet title={voucher.title} name={editingExpense ? getProfile(editingExpense.submitted_by)?.name_kr || '' : profile?.name_kr || ''} department={voucher.department} position={voucher.position} items={validItems} date={voucher.date} />
+                  <ExpenseVoucherSheet title={voucher.title} name={editingExpense ? getProfile(editingExpense.submitted_by)?.name_kr || '' : profile?.name_kr || ''} department={voucher.department} position={voucher.position} items={validItems} date={voucher.date} bankName={voucher.bankName} bankAccountNumber={voucher.bankAccountNumber} bankAccountHolder={voucher.bankAccountHolder} />
                 </div>
               </div>
           </DialogContent>
@@ -452,7 +513,7 @@ export default function Expenses() {
                   <TableHead>결제수단</TableHead>
                   <TableHead>청구자</TableHead>
                   <TableHead className="text-right">금액</TableHead>
-                  <TableHead>영수증</TableHead>
+                  <TableHead>첨부</TableHead>
                   <TableHead>상태</TableHead>
                   <TableHead>액션</TableHead>
                 </TableRow>
@@ -460,6 +521,7 @@ export default function Expenses() {
               <TableBody>
                 {expenses.map(expense => {
                   const submitter = getProfile(expense.submitted_by);
+                  const receiptUrls = expenseReceiptUrls(expense);
                   return (
                     <TableRow
                       key={expense.id}
@@ -499,9 +561,9 @@ export default function Expenses() {
                       </TableCell>
                       <TableCell className="text-right text-sm font-medium">{formatKRW(expense.amount)}</TableCell>
                       <TableCell>
-                        {expense.receipt_url ? (
-                          <Button variant="link" onClick={(e) => { e.stopPropagation(); openReceipt(expense.receipt_url); }} className="h-auto p-0 text-xs text-info flex items-center gap-1">
-                            <Image className="h-3 w-3" /> 보기
+                        {receiptUrls.length > 0 ? (
+                          <Button variant="link" onClick={(e) => { e.stopPropagation(); selectExpense(expense); }} className="h-auto p-0 text-xs text-info flex items-center gap-1">
+                            <Paperclip className="h-3 w-3" /> {receiptUrls.length}개 보기
                           </Button>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
@@ -606,6 +668,7 @@ export default function Expenses() {
           </DialogHeader>
           {selectedExpense && (() => {
             const submitter = getProfile(selectedExpense.submitted_by);
+            const receiptUrls = expenseReceiptUrls(selectedExpense);
             const canApprove = userRole === 'ceo' || userRole === 'general_director';
             return (
               <div className="space-y-3 text-sm">
@@ -622,6 +685,10 @@ export default function Expenses() {
                   <div className="col-span-2">{selectedExpense.category}</div>
                   <div className="text-muted-foreground">결제수단</div>
                   <div className="col-span-2">{paymentMethodLabel(selectedExpense.payment_method || 'personal')}</div>
+                  {(selectedExpense.bank_name || selectedExpense.bank_account_number || selectedExpense.bank_account_holder) && <>
+                    <div className="text-muted-foreground">결제계좌</div>
+                    <div className="col-span-2 break-all">{[selectedExpense.bank_name, selectedExpense.bank_account_number, selectedExpense.bank_account_holder].filter(Boolean).join(' / ')}</div>
+                  </>}
                   <div className="text-muted-foreground">금액</div>
                   <div className="col-span-2 font-semibold">{formatKRW(selectedExpense.amount)}</div>
                   <div className="text-muted-foreground">상태</div>
@@ -641,17 +708,7 @@ export default function Expenses() {
                     {selectedExpense.description || '—'}
                   </div>
                 </div>
-                {selectedExpense.receipt_url && (
-                  <div>
-                    <div className="text-xs text-muted-foreground mb-1">영수증</div>
-                    <Button variant="link" onClick={() => openReceipt(selectedExpense.receipt_url)} className="h-auto p-0 text-xs text-info inline-flex items-center gap-1">
-                      <Image className="h-3 w-3" /> 새 창에서 열기
-                    </Button>
-                    {selectedReceiptUrl && /\.(png|jpe?g|gif|webp)/i.test(selectedExpense.receipt_url) && (
-                      <img src={selectedReceiptUrl} alt="영수증" className="mt-2 rounded-md border max-h-64 object-contain" />
-                    )}
-                  </div>
-                )}
+                <ExpenseReceiptList urls={receiptUrls} />
                 {canApprove && selectedExpense.status === 'Pending' && (
                   <div className="flex gap-2 justify-end pt-3 border-t">
                     <Button variant="outline" className="text-destructive" onClick={async () => { await handleStatusChange(selectedExpense.id, 'Rejected'); setSelectedExpense(null); }}>반려</Button>
@@ -675,6 +732,9 @@ export default function Expenses() {
                       position={expenseVoucherPosition(selectedExpense.position, submitterRoles[selectedExpense.submitted_by])}
                       items={Array.isArray(selectedExpense.items) && selectedExpense.items.length ? selectedExpense.items : [{ name: selectedExpense.description || '경비', amount: selectedExpense.amount, note: '' }]}
                       date={selectedExpense.date}
+                      bankName={selectedExpense.bank_name}
+                      bankAccountNumber={selectedExpense.bank_account_number}
+                      bankAccountHolder={selectedExpense.bank_account_holder}
                       approvedBy={['Approved', 'Reimbursed'].includes(selectedExpense.status) ? { '대표': '승인' } : {}}
                     />
                   </div>

@@ -1,7 +1,7 @@
 # SVG interaction effects
 
 # Expense administration
-- [ ] Allow multiple receipt, quotation and payment-account attachments on expense vouchers; auto-fill quotation items/amounts and bank/account details, preserve confidential access, and include every attachment in exports.
+- [x] Allow multiple receipt, quotation and payment-account attachments on expense vouchers; verified real two-document auto-fill, save/reload, edit preservation, desktop/mobile image reads, two-file ZIP export, 25 passing tests and successful build. Temporary records removed.
 - [x] Unify pending-author editing across expense vouchers, document/expense/project approvals, leave and trips; verified ordinary-staff save/reload, linked approval synchronization, database self-approval and post-approval denial, mobile editing, 23 tests and successful build. Temporary records removed.
 - [x] Allow editing and persistence of document-only voucher positions; verified signed-in creation, administrator edit, reload, A4 read-back, mobile display, and nine tests.
 - [x] Add administrator editing and confirmed deletion for expense records, preserving submitter and approval status.

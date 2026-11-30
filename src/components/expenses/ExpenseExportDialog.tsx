@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import { getSignedReceiptUrl } from '@/lib/receiptUrl';
+import { expenseReceiptUrls } from '@/lib/expenseDocuments';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -64,7 +65,7 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
   }, [expenses, from, to, statuses, payments]);
 
   const total = filtered.reduce((a, b) => a + (b.amount || 0), 0);
-  const receiptCount = filtered.filter(e => !!e.receipt_url).length;
+  const receiptCount = filtered.reduce((count, expense) => count + expenseReceiptUrls(expense).length, 0);
 
   const toggle = (arr: string[], set: (v: string[]) => void, key: string) =>
     set(arr.includes(key) ? arr.filter(k => k !== key) : [...arr, key]);
@@ -83,7 +84,7 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
         supply,
         vat,
         amount,
-        receiptNames?.get(e.id) || (e.receipt_url ? '있음' : '없음'),
+        receiptNames?.get(e.id) || (expenseReceiptUrls(e).length ? `${expenseReceiptUrls(e).length}개` : '없음'),
         STATUS_LABEL[e.status] || e.status,
       ];
     });
@@ -110,24 +111,28 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
       let missing = 0;
 
       if (includeReceipts) {
-        let i = 1;
+        let fileIndex = 1;
         for (const e of filtered) {
-          if (!e.receipt_url) continue;
-          try {
-            const signed = await getSignedReceiptUrl(e.receipt_url);
-            if (!signed) { missing++; continue; }
-            const res = await fetch(signed);
-            if (!res.ok) { missing++; continue; }
-            const blob = await res.blob();
-            const ext = (signed.split('?')[0].split('.').pop() || 'bin').slice(0, 5);
-            const safeName = `${String(i).padStart(3, '0')}_${e.date}_${getName(e.submitted_by) || '미지정'}_${(e.amount || 0).toLocaleString('ko-KR')}원.${ext}`
-              .replace(/[\\/:*?"<>|]/g, '_');
-            receiptNames.set(e.id, safeName);
-            receiptFiles.push({ name: safeName, blob });
-            i++;
-          } catch {
-            missing++;
+          const urls = expenseReceiptUrls(e);
+          const names: string[] = [];
+          for (let attachmentIndex = 0; attachmentIndex < urls.length; attachmentIndex++) {
+            try {
+              const signed = await getSignedReceiptUrl(urls[attachmentIndex]);
+              if (!signed) { missing++; continue; }
+              const res = await fetch(signed);
+              if (!res.ok) { missing++; continue; }
+              const blob = await res.blob();
+              const ext = (signed.split('?')[0].split('.').pop() || 'bin').slice(0, 5);
+              const safeName = `${String(fileIndex).padStart(3, '0')}_${e.date}_${getName(e.submitted_by) || '미지정'}_${(e.amount || 0).toLocaleString('ko-KR')}원_첨부${attachmentIndex + 1}.${ext}`
+                .replace(/[\\/:*?"<>|]/g, '_');
+              names.push(safeName);
+              receiptFiles.push({ name: safeName, blob });
+              fileIndex++;
+            } catch {
+              missing++;
+            }
           }
+          if (names.length) receiptNames.set(e.id, names.join(', '));
         }
       }
 
@@ -265,9 +270,9 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
           <label className="flex items-start gap-2 rounded-lg border p-3 text-sm cursor-pointer">
             <Checkbox checked={includeReceipts} onCheckedChange={v => setIncludeReceipts(!!v)} className="mt-0.5" />
             <span>
-              증빙자료(영수증) 함께 압축 다운로드
+              증빙자료(영수증·견적서·계좌 사본) 함께 압축 다운로드
               <span className="block text-xs text-muted-foreground mt-0.5">
-                내역서와 영수증 파일을 하나의 ZIP 파일로 묶어 줍니다. 내역서의 증빙 칸에 파일명이 표기됩니다.
+                내역서와 모든 영수증·견적서·계좌 사본을 하나의 ZIP 파일로 묶어 줍니다. 내역서의 증빙 칸에 파일명이 표기됩니다.
               </span>
             </span>
           </label>
@@ -275,7 +280,7 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
           <div className="rounded-lg bg-muted/50 p-3 text-sm">
             선택된 내역 <span className="font-semibold">{filtered.length}건</span> · 합계{' '}
             <span className="font-semibold">₩{total.toLocaleString('ko-KR')}</span>
-            {' · '}증빙 <span className="font-semibold">{receiptCount}건</span>
+            {' · '}증빙 <span className="font-semibold">{receiptCount}개</span>
           </div>
 
           <Button onClick={handleExport} disabled={busy} className="w-full gap-2">
