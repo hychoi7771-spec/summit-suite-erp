@@ -934,6 +934,7 @@ export type Database = {
       }
       expenses: {
         Row: {
+          account_subject: string | null
           allowed_viewer_ids: string[]
           amount: number
           bank_account_holder: string | null
@@ -957,6 +958,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          account_subject?: string | null
           allowed_viewer_ids?: string[]
           amount: number
           bank_account_holder?: string | null
@@ -980,6 +982,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          account_subject?: string | null
           allowed_viewer_ids?: string[]
           amount?: number
           bank_account_holder?: string | null

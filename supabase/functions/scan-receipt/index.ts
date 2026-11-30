@@ -8,12 +8,17 @@ const json = (body: unknown, status = 200) =>
 const schema = {
   type: "object",
   additionalProperties: false,
-  required: ["document_type", "title", "date", "category", "items", "bank_name", "bank_account_number", "bank_account_holder"],
+  required: ["document_type", "title", "date", "category", "account_subject", "items", "bank_name", "bank_account_number", "bank_account_holder"],
   properties: {
     document_type: { type: "string", enum: ["receipt", "quote", "bank_account", "other"] },
     title: { type: ["string", "null"], description: "짧은 지출 제목 (예: 매장 진열소품 구매)" },
     date: { type: ["string", "null"], description: "문서 날짜 YYYY-MM-DD" },
     category: { type: ["string", "null"], enum: ["샘플링", "마케팅", "일반", "출장", "장비", null] },
+    account_subject: {
+      type: ["string", "null"],
+      enum: ["소모품비", "광고선전비", "복리후생비", "여비교통비", "접대비", "지급수수료", "운반비", "통신비", "교육훈련비", "도서인쇄비", "수선비", "지급임차료", "제품개발비", "기타", null],
+      description: "실제 지출 목적에 맞는 세부 회계 계정과목",
+    },
     items: {
       type: "array",
       items: {
@@ -68,7 +73,7 @@ Deno.serve(async (req) => {
         content: [
           {
             type: "input_text",
-            text: "첨부 문서를 영수증(receipt), 견적서(quote), 결제계좌 사본(bank_account), 기타(other)로 구분해줘. 영수증과 견적서는 품목별 이름과 금액(원, 정수), 문서 날짜, 적절한 지출 분류, 짧은 한국어 제목을 읽어줘. 품목이 안 보이면 공급자 또는 상호명과 합계 금액 1줄로 정리해줘. 결제계좌 사본이나 통장 사본은 은행명, 계좌번호, 예금주를 정확히 읽고 items는 빈 배열로 둬줘. 해당하지 않는 필드는 null로 반환하고 보이지 않는 정보를 추측하지 마.",
+            text: "첨부 문서를 영수증(receipt), 견적서(quote), 결제계좌 사본(bank_account), 기타(other)로 구분해줘. 영수증과 견적서는 품목별 이름과 금액(원, 정수), 문서 날짜, 적절한 지출 분류, 세부 회계 계정과목(account_subject), 짧은 한국어 제목을 읽어줘. 계정과목은 실제 지출 목적에 맞춰 허용된 값 중 하나로 선택해줘. 사무·진열·매장 소품은 소모품비, 광고·프로모션은 광고선전비, 직원 식대·선물은 복리후생비, 출장·교통·숙박은 여비교통비, 샘플·시제품·연구개발은 제품개발비로 분류하고 불명확하면 기타로 둬줘. 기존 지출 분류와 계정과목은 서로 독립적으로 판단해줘. 품목이 안 보이면 공급자 또는 상호명과 합계 금액 1줄로 정리해줘. 결제계좌 사본이나 통장 사본은 은행명, 계좌번호, 예금주를 정확히 읽고 items는 빈 배열, account_subject는 null로 둬줘. 해당하지 않는 필드는 null로 반환하고 보이지 않는 정보를 추측하지 마.",
           },
           filePart,
         ],

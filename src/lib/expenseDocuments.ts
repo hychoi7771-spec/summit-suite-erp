@@ -1,4 +1,5 @@
 import type { VoucherItem } from '@/components/expenses/ExpenseVoucherSheet';
+import { normalizeAccountSubject } from '@/lib/accountSubjects';
 
 export type ExpenseDocumentType = 'receipt' | 'quote' | 'bank_account' | 'other';
 
@@ -7,6 +8,7 @@ export interface ScannedExpenseDocument {
   title?: string | null;
   date?: string | null;
   category?: string | null;
+  account_subject?: string | null;
   items?: Partial<VoucherItem>[] | null;
   bank_name?: string | null;
   bank_account_number?: string | null;
@@ -16,6 +18,7 @@ export interface ScannedExpenseDocument {
 export interface ExpenseVoucherFields {
   title: string;
   date: string;
+  accountSubject: string;
   bankName: string;
   bankAccountNumber: string;
   bankAccountHolder: string;
@@ -49,6 +52,7 @@ export function applyScannedVoucherFields(voucher: ExpenseVoucherFields, documen
     ...voucher,
     title: voucher.title || document.title || '',
     date: document.date && /^\d{4}-\d{2}-\d{2}$/.test(document.date) ? document.date : voucher.date,
+    accountSubject: voucher.accountSubject || normalizeAccountSubject(document.account_subject),
     bankName: document.bank_name || voucher.bankName,
     bankAccountNumber: document.bank_account_number || voucher.bankAccountNumber,
     bankAccountHolder: document.bank_account_holder || voucher.bankAccountHolder,

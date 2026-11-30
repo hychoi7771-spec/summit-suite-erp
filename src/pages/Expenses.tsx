@@ -28,6 +28,7 @@ import ExpenseExportDialog from '@/components/expenses/ExpenseExportDialog';
 import { ExpenseVisibilityControl, expenseVisibilityPayload, type ExpenseVisibility } from '@/components/expenses/ExpenseVisibilityControl';
 import { canManageExpenses, canEditExpense } from '@/lib/expensePermissions';
 import { expenseVoucherPosition } from '@/lib/expenseVoucherPosition';
+import { ACCOUNT_SUBJECTS } from '@/lib/accountSubjects';
 
 const formatKRW = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
 const categories = Constants.public.Enums.expense_category;
@@ -80,7 +81,7 @@ export default function Expenses() {
   const [detailVisibility, setDetailVisibility] = useState<ExpenseVisibility>({ is_confidential: false, allowed_viewer_ids: [] });
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [form, setForm] = useState({ amount: '', category: '' as string, description: '', payment_method: 'personal' as PaymentMethodValue });
-  const [voucher, setVoucher] = useState({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST(), bankName: '', bankAccountNumber: '', bankAccountHolder: '' });
+  const [voucher, setVoucher] = useState({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST(), accountSubject: '', bankName: '', bankAccountNumber: '', bankAccountHolder: '' });
   const [items, setItems] = useState<VoucherItem[]>(emptyItems());
   const [scanning, setScanning] = useState(false);
   const [submitterRoles, setSubmitterRoles] = useState<Record<string, string>>({});
@@ -131,7 +132,7 @@ export default function Expenses() {
     }
     setScanning(false);
     if (scannedCount > 0) {
-      toast({ title: '문서 내용을 자동으로 채웠어요', description: `${scannedCount}개 파일의 품목·금액·계좌정보를 확인해주세요.` });
+      toast({ title: '문서 내용을 자동으로 채웠어요', description: `${scannedCount}개 파일의 계정과목·품목·금액·계좌정보를 확인해주세요.` });
     }
   };
 
@@ -174,7 +175,7 @@ export default function Expenses() {
     setEditingExpense(null);
     setForm({ amount: '', category: '', description: '', payment_method: 'personal' });
     categoryTouched.current = false;
-    setVoucher({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST(), bankName: '', bankAccountNumber: '', bankAccountHolder: '' });
+    setVoucher({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST(), accountSubject: '', bankName: '', bankAccountNumber: '', bankAccountHolder: '' });
     setItems(emptyItems());
     setReceiptFiles([]);
     setExistingReceiptUrls([]);
@@ -187,7 +188,7 @@ export default function Expenses() {
     setEditingExpense(expense);
     setForm({ amount: String(expense.amount), category: expense.category, description: (() => { const its = Array.isArray(expense.items) ? expense.items : []; const auto = its.filter((i: VoucherItem) => i.name?.trim() && Number(i.amount) > 0).map((i: VoucherItem) => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'); return its.length && expense.description === auto ? '' : (expense.description || ''); })(), payment_method: expense.payment_method || 'personal' });
     categoryTouched.current = true;
-    setVoucher({ title: expense.title || expense.description?.split('\n')[0] || '경비', department: expense.department || '', position: expenseVoucherPosition(expense.position, submitterRoles[expense.submitted_by]), date: expense.date, bankName: expense.bank_name || '', bankAccountNumber: expense.bank_account_number || '', bankAccountHolder: expense.bank_account_holder || '' });
+    setVoucher({ title: expense.title || expense.description?.split('\n')[0] || '경비', department: expense.department || '', position: expenseVoucherPosition(expense.position, submitterRoles[expense.submitted_by]), date: expense.date, accountSubject: expense.account_subject || '', bankName: expense.bank_name || '', bankAccountNumber: expense.bank_account_number || '', bankAccountHolder: expense.bank_account_holder || '' });
     setItems(Array.isArray(expense.items) && expense.items.length ? expense.items.map((item: VoucherItem) => ({ ...item })) : [{ name: expense.description || expense.title || '경비', amount: expense.amount, note: '' }]);
     setReceiptFiles([]);
     setExistingReceiptUrls(expenseReceiptUrls(expense));
@@ -256,6 +257,7 @@ export default function Expenses() {
     const payload = {
       amount: itemsTotal,
       category: form.category as any,
+      account_subject: voucher.accountSubject || null,
       description: form.description || validItems.map(i => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'),
       title: voucher.title,
       department: voucher.department || null,
@@ -359,7 +361,7 @@ export default function Expenses() {
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <Label>증빙 파일 (영수증 · 견적서 · 결제계좌 사본)</Label>
-                    <p className="text-xs text-muted-foreground">여러 파일을 선택하면 문서 종류에 따라 품목·금액·계좌정보를 자동으로 채웁니다.</p>
+                    <p className="text-xs text-muted-foreground">여러 파일을 선택하면 문서 종류에 따라 계정과목·품목·금액·계좌정보를 자동으로 채웁니다.</p>
                     <div className="border-2 border-dashed border-border rounded-lg p-4 text-center">
                       <input type="file" multiple accept="image/*,.pdf" className="hidden" id="receipt-upload" disabled={scanning || submitting} onChange={e => { void handleReceiptChange(e.target.files); e.currentTarget.value = ''; }} />
                       <label htmlFor="receipt-upload" className={scanning || submitting ? 'cursor-wait' : 'cursor-pointer'}>
@@ -419,6 +421,14 @@ export default function Expenses() {
                       <Input type="date" value={voucher.date} onChange={e => setVoucher(v => ({ ...v, date: e.target.value }))} />
                     </div>
                   </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="expense-account-subject">계정과목</Label>
+                    <Select value={voucher.accountSubject} onValueChange={value => setVoucher(previous => ({ ...previous, accountSubject: value }))}>
+                      <SelectTrigger id="expense-account-subject"><SelectValue placeholder="문서 인식 또는 직접 선택" /></SelectTrigger>
+                      <SelectContent>{ACCOUNT_SUBJECTS.map(subject => <SelectItem key={subject} value={subject}>{subject}</SelectItem>)}</SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">영수증·견적서의 지출 목적에 맞춰 자동 추천되며, 직접 변경할 수 있습니다.</p>
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-2">
                       <Label>분류</Label>
@@ -469,7 +479,7 @@ export default function Expenses() {
                 </div>
                 <div className="rounded-xl border bg-muted/30 p-2 overflow-x-auto">
                   <p className="text-xs text-muted-foreground px-2 pb-2">미리보기 · A4 실제 사이즈 · 입력하는 대로 서식이 채워집니다</p>
-                  <ExpenseVoucherSheet title={voucher.title} name={editingExpense ? getProfile(editingExpense.submitted_by)?.name_kr || '' : profile?.name_kr || ''} department={voucher.department} position={voucher.position} items={validItems} date={voucher.date} bankName={voucher.bankName} bankAccountNumber={voucher.bankAccountNumber} bankAccountHolder={voucher.bankAccountHolder} />
+                  <ExpenseVoucherSheet title={voucher.title} name={editingExpense ? getProfile(editingExpense.submitted_by)?.name_kr || '' : profile?.name_kr || ''} department={voucher.department} position={voucher.position} accountSubject={voucher.accountSubject} items={validItems} date={voucher.date} bankName={voucher.bankName} bankAccountNumber={voucher.bankAccountNumber} bankAccountHolder={voucher.bankAccountHolder} />
                 </div>
               </div>
           </DialogContent>
@@ -538,6 +548,7 @@ export default function Expenses() {
                       </TableCell>
                       <TableCell>
                         <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded">{expense.category}</span>
+                        {expense.account_subject && <div className="mt-1 text-xs text-muted-foreground">{expense.account_subject}</div>}
                       </TableCell>
                       <TableCell>
                         <span className={`text-xs px-2 py-0.5 rounded ${
@@ -683,6 +694,8 @@ export default function Expenses() {
                   <div className="col-span-2">{submitter?.name_kr ?? '—'}</div>
                   <div className="text-muted-foreground">분류</div>
                   <div className="col-span-2">{selectedExpense.category}</div>
+                  <div className="text-muted-foreground">계정과목</div>
+                  <div className="col-span-2">{selectedExpense.account_subject || '—'}</div>
                   <div className="text-muted-foreground">결제수단</div>
                   <div className="col-span-2">{paymentMethodLabel(selectedExpense.payment_method || 'personal')}</div>
                   {(selectedExpense.bank_name || selectedExpense.bank_account_number || selectedExpense.bank_account_holder) && <>
@@ -730,6 +743,7 @@ export default function Expenses() {
                       name={submitter?.name_kr ?? ''}
                       department={selectedExpense.department}
                       position={expenseVoucherPosition(selectedExpense.position, submitterRoles[selectedExpense.submitted_by])}
+                      accountSubject={selectedExpense.account_subject}
                       items={Array.isArray(selectedExpense.items) && selectedExpense.items.length ? selectedExpense.items : [{ name: selectedExpense.description || '경비', amount: selectedExpense.amount, note: '' }]}
                       date={selectedExpense.date}
                       bankName={selectedExpense.bank_name}

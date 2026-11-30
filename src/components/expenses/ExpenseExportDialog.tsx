@@ -29,8 +29,8 @@ const PAYMENT_LABEL: Record<string, string> = {
 };
 const PAYMENTS = ['personal', 'personal_card', 'corporate_card', 'corporate', 'card', 'other'];
 
-const COLUMNS = ['일자', '적요(내역)', '계정분류', '결제수단', '청구자', '공급가액', '부가세', '합계금액', '증빙', '상태'] as const;
-const WIDTHS = [12, 44, 12, 12, 12, 14, 12, 14, 8, 10];
+const COLUMNS = ['일자', '적요(내역)', '계정분류', '계정과목', '결제수단', '청구자', '공급가액', '부가세', '합계금액', '증빙', '상태'] as const;
+const WIDTHS = [12, 44, 12, 16, 12, 12, 14, 12, 14, 8, 10];
 
 interface Props {
   expenses: any[];
@@ -79,6 +79,7 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
         e.date,
         e.description || '',
         e.category || '',
+        e.account_subject || '',
         PAYMENT_LABEL[e.payment_method || 'personal'] || e.payment_method,
         getName(e.submitted_by),
         supply,
@@ -137,9 +138,9 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
       }
 
       const rows = buildRows(includeReceipts ? receiptNames : undefined);
-      const supplyTotal = rows.reduce((a, r) => a + (r[5] as number), 0);
-      const vatTotal = rows.reduce((a, r) => a + (r[6] as number), 0);
-      const footer = ['합계', '', '', '', '', supplyTotal, vatTotal, total, '', `${filtered.length}건`];
+      const supplyTotal = rows.reduce((a, r) => a + (r[6] as number), 0);
+      const vatTotal = rows.reduce((a, r) => a + (r[7] as number), 0);
+      const footer = ['합계', '', '', '', '', '', supplyTotal, vatTotal, total, '', `${filtered.length}건`];
 
       let docBlob: Blob;
       let docName: string;

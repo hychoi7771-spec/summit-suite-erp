@@ -32,6 +32,7 @@ interface Props {
   name: string;
   department?: string | null;
   position?: string | null;
+  accountSubject?: string | null;
   items: VoucherItem[];
   date: string; // YYYY-MM-DD
   bankName?: string | null;
@@ -41,7 +42,7 @@ interface Props {
   approvedBy?: Record<string, string>;
 }
 
-export function ExpenseVoucherSheet({ title, name, department, position, items, date, bankName, bankAccountNumber, bankAccountHolder, approverLabels = ['담당', '대표'], approvedBy = {} }: Props) {
+export function ExpenseVoucherSheet({ title, name, department, position, accountSubject, items, date, bankName, bankAccountNumber, bankAccountHolder, approverLabels = ['담당', '대표'], approvedBy = {} }: Props) {
   const total = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const rows = [...items, ...Array(Math.max(0, 8 - items.length)).fill(null)];
   const [y, m, d] = (date || '').split('-');
@@ -91,6 +92,10 @@ export function ExpenseVoucherSheet({ title, name, department, position, items, 
           <tr>
             <td className={`${head} w-24`}>제 목</td>
             <td colSpan={3} className={cell}>{title}</td>
+          </tr>
+          <tr>
+            <td className={head}>계정과목</td>
+            <td colSpan={3} className={cell}>{accountSubject || ''}</td>
           </tr>
           <tr>
             <td className={head}>결제계좌</td>
