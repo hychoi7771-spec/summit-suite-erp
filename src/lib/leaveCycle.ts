@@ -9,6 +9,17 @@ export function isMonthlyLeavePeriod(hireDate: string | null | undefined, refere
   return referenceDate < anniversary.toISOString().slice(0, 10);
 }
 
+/** 기준일(today)이 속한 회계연도 잔액 행을 우선 선택하고, 없으면 연도별 fallback을 반환한다. */
+export function findActiveLeaveBalance<
+  T extends { user_id: string; fiscal_start?: string | null; fiscal_end?: string | null },
+>(allBalances: T[], fallbackBalances: T[], userId: string, referenceDate: string): T | undefined {
+  return (
+    allBalances.find(
+      b => b.user_id === userId && !!b.fiscal_start && !!b.fiscal_end && b.fiscal_start <= referenceDate && referenceDate < b.fiscal_end,
+    ) ?? fallbackBalances.find(b => b.user_id === userId)
+  );
+}
+
 export function daysUntil(fiscalEnd: string, today: string): number {
   return Math.round((Date.parse(fiscalEnd) - Date.parse(today)) / 86400000);
 }

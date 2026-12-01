@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, Fragment } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { isMonthlyLeavePeriod, leaveExpiryNotice } from '@/lib/leaveCycle';
+import { findActiveLeaveBalance, isMonthlyLeavePeriod, leaveExpiryNotice } from '@/lib/leaveCycle';
 import { canEditPendingRequest } from '@/lib/approvalPermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -177,8 +177,8 @@ export default function Attendance() {
       isWithinInterval(date, { start: parseISO(r.start_date), end: parseISO(r.end_date) }),
     );
 
-  // 잔액 매핑
-  const balanceFor = (userId: string) => balances.find(b => b.user_id === userId);
+  // 잔액 매핑 (현재 회계연도 우선)
+  const balanceFor = (userId: string) => findActiveLeaveBalance(allBalances, balances, userId, todayStr);
 
   const updateBalance = async (userId: string, total: number) => {
     await withRecalc(async () => {
@@ -592,8 +592,7 @@ function TeamLeaveTable({
     return profiles.map(p => {
       const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
       const ref = year === Number(todayStr.slice(0, 4)) ? todayStr : `${year}-12-31`;
-      const bal = allBalances.find(b => b.user_id === p.id && b.fiscal_start && b.fiscal_end && b.fiscal_start <= ref && ref < b.fiscal_end)
-        ?? balances.find(b => b.user_id === p.id);
+      const bal = findActiveLeaveBalance(allBalances, balances, p.id, ref);
       const role = userRoles.find(r => r.user_id === p.user_id)?.role;
 
       // 회계연도(입사일 기준) 구간 — 없으면 달력연도로 대체
