@@ -166,7 +166,7 @@ export default function Tasks() {
   const fetchData = async () => {
     const [taskRows, profRes, catRes, prodRes] = await Promise.all([
       fetchAllTasks(),
-      supabase.from('profiles').select('id, name, name_kr, avatar'),
+      supabase.from('profiles').select('id, name, name_kr, avatar, deleted_at'),
       supabase.from('task_categories').select('*').order('sort_order', { ascending: true }),
       supabase.from('products').select('id, name'),
     ]);
@@ -782,7 +782,8 @@ export default function Tasks() {
 
           {/* Assignee filter */}
           {(() => {
-            const assigneeIds = [...new Set(taskList.map(t => t.assignee_id).filter(Boolean))] as string[];
+            const assigneeIds = [...new Set(taskList.map(t => t.assignee_id).filter(Boolean))]
+              .filter(id => !profiles.find(p => p.id === id)?.deleted_at) as string[];
             const hasUnassigned = taskList.some(t => !t.assignee_id);
             return assigneeIds.length > 0 ? (
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
