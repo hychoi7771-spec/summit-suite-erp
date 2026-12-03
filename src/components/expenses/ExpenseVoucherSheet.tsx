@@ -124,7 +124,7 @@ export function ExpenseVoucherSheet({ title, name, department, position, account
               <p>위 금액을 청구 하오니 결재 바랍니다.</p>
               <div className="text-right mt-4 space-y-2">
                 <p>{y ? `${y}년 ${m}월 ${d}일` : ''}</p>
-                <p>영수인 : {name} (인)</p>
+                <p>영수인 : {bankAccountHolder?.trim() || name} (인)</p>
               </div>
             </td>
           </tr>
