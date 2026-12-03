@@ -1,4 +1,5 @@
 // 지출결의서 서식 — 화면 표시 및 인쇄용
+import { expenseSettlementAmounts, taxInvoiceLabel } from '@/lib/expenseTaxInvoice';
 export interface VoucherItem { name: string; amount: number; note?: string | null }
 
 const DIGITS = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
@@ -38,12 +39,19 @@ interface Props {
   bankName?: string | null;
   bankAccountNumber?: string | null;
   bankAccountHolder?: string | null;
+  vatInvoice?: boolean;
+  supplyAmount?: number | null;
+  vatAmount?: number | null;
+  taxInvoiceStatus?: string | null;
   approverLabels?: string[];
   approvedBy?: Record<string, string>;
 }
 
-export function ExpenseVoucherSheet({ title, name, department, position, accountSubject, items, date, bankName, bankAccountNumber, bankAccountHolder, approverLabels = ['담당', '대표'], approvedBy = {} }: Props) {
-  const total = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+export function ExpenseVoucherSheet({ title, name, department, position, accountSubject, items, date, bankName, bankAccountNumber, bankAccountHolder, vatInvoice = false, supplyAmount, vatAmount, taxInvoiceStatus, approverLabels = ['담당', '대표'], approvedBy = {} }: Props) {
+  const itemsTotal = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const supply = vatInvoice ? supplyAmount ?? itemsTotal : itemsTotal;
+  const vat = vatInvoice ? vatAmount ?? expenseSettlementAmounts(supply, true).vat : 0;
+  const total = supply + vat;
   const rows = [...items, ...Array(Math.max(0, 8 - items.length)).fill(null)];
   const [y, m, d] = (date || '').split('-');
   const cell = 'border border-foreground/70 px-2 py-1.5';
@@ -102,7 +110,7 @@ export function ExpenseVoucherSheet({ title, name, department, position, account
             <td colSpan={3} className={cell}>{[bankName, bankAccountNumber, bankAccountHolder].filter(Boolean).join(' / ')}</td>
           </tr>
           <tr>
-            <td rowSpan={rows.length + 2} className={head}>내 역</td>
+            <td rowSpan={rows.length + (vatInvoice ? 4 : 2)} className={head}>내 역</td>
             <td className={head}>적 요</td>
             <td className={`${head} w-32`}>금 액</td>
             <td className={`${head} w-32`}>비 고</td>
@@ -114,14 +122,19 @@ export function ExpenseVoucherSheet({ title, name, department, position, account
               <td className={cell}>{r?.note || ''}</td>
             </tr>
           ))}
+          {vatInvoice && <>
+            <tr><td className={head}>공급가액</td><td className={`${cell} text-right tabular-nums`}>{supply.toLocaleString('ko-KR')}</td><td className={cell}></td></tr>
+            <tr><td className={head}>부가세(10%)</td><td className={`${cell} text-right tabular-nums`}>{vat.toLocaleString('ko-KR')}</td><td className={cell}></td></tr>
+          </>}
           <tr>
-            <td className={head}>합 계</td>
+            <td className={head}>{vatInvoice ? '합계(입금액)' : '합 계'}</td>
             <td className={`${cell} text-right font-bold tabular-nums`}>{total.toLocaleString('ko-KR')}</td>
             <td className={cell}></td>
           </tr>
           <tr>
             <td colSpan={4} className={`${cell} py-4`}>
               <p>위 금액을 청구 하오니 결재 바랍니다.</p>
+              {vatInvoice && <p className="mt-2 font-semibold">{taxInvoiceLabel(taxInvoiceStatus || 'requested')}</p>}
               <div className="text-right mt-4 space-y-2">
                 <p>{y ? `${y}년 ${m}월 ${d}일` : ''}</p>
                 <p>영수인 : {bankAccountHolder?.trim() || name} (인)</p>

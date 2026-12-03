@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import { getSignedReceiptUrl } from '@/lib/receiptUrl';
 import { expenseReceiptUrls } from '@/lib/expenseDocuments';
+import { expenseExportAmounts, taxInvoiceLabel } from '@/lib/expenseTaxInvoice';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -29,8 +30,8 @@ const PAYMENT_LABEL: Record<string, string> = {
 };
 const PAYMENTS = ['personal', 'personal_card', 'corporate_card', 'corporate', 'card', 'other'];
 
-const COLUMNS = ['일자', '적요(내역)', '계정분류', '계정과목', '결제수단', '청구자', '공급가액', '부가세', '합계금액', '증빙', '상태'] as const;
-const WIDTHS = [12, 44, 12, 16, 12, 12, 14, 12, 14, 8, 10];
+const COLUMNS = ['일자', '적요(내역)', '계정분류', '계정과목', '결제수단', '청구자', '공급가액', '부가세', '합계금액', '증빙', '상태', '세금계산서 상태'] as const;
+const WIDTHS = [12, 44, 12, 16, 12, 12, 14, 12, 14, 8, 10, 24];
 
 interface Props {
   expenses: any[];
@@ -72,9 +73,7 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
 
   const buildRows = (receiptNames?: Map<string, string>) =>
     filtered.map(e => {
-      const amount = e.amount || 0;
-      const supply = vatMode === 'included' ? Math.round(amount / 1.1) : amount;
-      const vat = vatMode === 'included' ? amount - supply : 0;
+      const { amount, supply, vat } = expenseExportAmounts(e, vatMode);
       return [
         e.date,
         e.description || '',
@@ -87,6 +86,7 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
         amount,
         receiptNames?.get(e.id) || (expenseReceiptUrls(e).length ? `${expenseReceiptUrls(e).length}개` : '없음'),
         STATUS_LABEL[e.status] || e.status,
+        e.vat_invoice ? taxInvoiceLabel(e.tax_invoice_status) : '—',
       ];
     });
 
@@ -140,7 +140,7 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
       const rows = buildRows(includeReceipts ? receiptNames : undefined);
       const supplyTotal = rows.reduce((a, r) => a + (r[6] as number), 0);
       const vatTotal = rows.reduce((a, r) => a + (r[7] as number), 0);
-      const footer = ['합계', '', '', '', '', '', supplyTotal, vatTotal, total, '', `${filtered.length}건`];
+      const footer = ['합계', '', '', '', '', '', supplyTotal, vatTotal, total, '', `${filtered.length}건`, ''];
 
       let docBlob: Blob;
       let docName: string;
@@ -155,7 +155,7 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
           ['지출 경비 내역서 (세무 제출용)'],
           [`대상 기간: ${from || '전체'} ~ ${to || '전체'}`],
           [`합계 금액: ${total.toLocaleString('ko-KR')}원 / 총 ${filtered.length}건`],
-          [`부가세 처리: ${vatMode === 'included' ? '금액에 부가세 포함 (공급가액/부가세 분리 계산)' : '부가세 미분리'}`],
+          [`부가세 처리: 업체 실비 정산은 저장된 공급가액·부가세 사용 / 기타 내역: ${vatMode === 'included' ? '부가세 분리 계산' : '부가세 미분리'}`],
           [`작성일: ${todayISO()}`],
           [],
         ];
@@ -171,7 +171,8 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
       if (includeReceipts) {
         const zip = new JSZip();
         zip.file(docName, docBlob);
-        const folder = zip.folder('증빙자료')!;
+        const folder = zip.folder('증빙자료');
+        if (!folder) throw new Error('증빙자료 폴더를 만들지 못했습니다.');
         receiptFiles.forEach(f => folder.file(f.name, f.blob));
         const zipBlob = await zip.generateAsync({ type: 'blob' });
         download(zipBlob, `${fileBase}.zip`);
@@ -267,6 +268,8 @@ export default function ExpenseExportDialog({ expenses, profiles }: Props) {
               </Select>
             </div>
           </div>
+
+          <p className="text-xs text-muted-foreground">업체 실비 정산 내역은 위 선택과 관계없이 저장된 공급가액과 부가세로 내보냅니다.</p>
 
           <label className="flex items-start gap-2 rounded-lg border p-3 text-sm cursor-pointer">
             <Checkbox checked={includeReceipts} onCheckedChange={v => setIncludeReceipts(!!v)} className="mt-0.5" />

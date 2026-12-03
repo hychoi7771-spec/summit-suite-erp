@@ -1,5 +1,7 @@
 # Architecture rules
 
+- VAT settlement amounts are calculated separately from supply-only voucher items in a shared helper; exports use stored tax amounts for opted-in expenses, and database triggers reserve invoice confirmation for expense administrators.
+
 - Expense PDF previews render authorized signed-file bytes locally with PDF.js, preserving receipt access rules and avoiding browser PDF-plugin dependence.
 
 - Determine monthly leave mode from hire date and the displayed period, not a positive balance, so newly hired staff with zero accrued days are classified correctly.

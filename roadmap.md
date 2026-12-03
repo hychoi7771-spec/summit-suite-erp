@@ -1,3 +1,6 @@
+# Vendor settlement and tax invoices
+- [x] Add tax amounts and invoice status without backfilling existing expenses; verify staff registration/edit/toggle-off/read-back, supply-only items, administrator-only confirmation enforced by database, approval while requested, persisted issued time and requester notification, A4 and CSV tax breakdown, desktop/mobile display, 19 focused tests and successful build. Temporary data and privileges removed.
+
 # Expense PDF scanning
 - [x] Reproduce and fix automatic scanning for the recently uploaded ‘인서트 영상 제작비’ PDF attachment; the original PDF triggered a false-positive content filter, so text-based PDFs now send extracted text and image-only PDFs render pages for scanning. Verified the actual file through the staff upload flow with title, 마케팅, 광고선전비, seven items totaling ₩4,000,000 and bank details, with no saved changes to the existing expense.
 

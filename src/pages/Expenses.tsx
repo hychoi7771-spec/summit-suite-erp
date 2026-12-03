@@ -10,6 +10,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import { expenseSettlementAmounts, expenseTaxInvoicePayload, taxInvoiceLabel } from '@/lib/expenseTaxInvoice';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Clock, CheckCircle, DollarSign, Image, Receipt, Sparkles, Trash2, Pencil, Printer, Loader2, Paperclip, FileText, X } from 'lucide-react';
 import { ExpenseVoucherSheet, printVoucher, type VoucherItem } from '@/components/expenses/ExpenseVoucherSheet';
@@ -32,6 +34,9 @@ import { ACCOUNT_SUBJECTS } from '@/lib/accountSubjects';
 import { fileToScanPayloads } from '@/lib/pdfScan';
 
 const formatKRW = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
+const TaxInvoiceBadge = ({ status }: { status: string | null }) => (
+  <span className={`inline-block rounded px-2 py-0.5 text-xs ${status === 'issued' ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>{taxInvoiceLabel(status)}</span>
+);
 const categories = Constants.public.Enums.expense_category;
 type PaymentMethodValue = 'personal' | 'personal_card' | 'corporate_card' | 'corporate' | 'card' | 'other';
 const PAYMENT_METHODS: { value: PaymentMethodValue; label: string }[] = [
@@ -80,6 +85,8 @@ export default function Expenses() {
   const [visibility, setVisibility] = useState<ExpenseVisibility>({ is_confidential: false, allowed_viewer_ids: [] });
   const [detailVisibility, setDetailVisibility] = useState<ExpenseVisibility>({ is_confidential: false, allowed_viewer_ids: [] });
   const [savingVisibility, setSavingVisibility] = useState(false);
+  const [vatInvoice, setVatInvoice] = useState(false);
+  const [confirmingInvoice, setConfirmingInvoice] = useState(false);
   const [form, setForm] = useState({ amount: '', category: '' as string, description: '', payment_method: 'personal' as PaymentMethodValue });
   const [voucher, setVoucher] = useState({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST(), accountSubject: '', bankName: '', bankAccountNumber: '', bankAccountHolder: '' });
   const [items, setItems] = useState<VoucherItem[]>(emptyItems());
@@ -94,6 +101,7 @@ export default function Expenses() {
   };
   const validItems = items.filter(i => i.name.trim() && Number(i.amount) > 0);
   const itemsTotal = validItems.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const settlement = expenseSettlementAmounts(itemsTotal, vatInvoice);
   const updateItem = (idx: number, patch: Partial<VoucherItem>) => setItems(list => list.map((it, i) => i === idx ? { ...it, ...patch } : it));
 
   const handleReceiptChange = async (fileList: FileList | null) => {
@@ -175,6 +183,7 @@ export default function Expenses() {
 
   const resetForm = () => {
     setEditingExpense(null);
+    setVatInvoice(false);
     setForm({ amount: '', category: '', description: '', payment_method: 'personal' });
     categoryTouched.current = false;
     setVoucher({ title: '', department: '', position: expenseVoucherPosition(null, userRole), date: todayKST(), accountSubject: '', bankName: '', bankAccountNumber: '', bankAccountHolder: '' });
@@ -188,10 +197,11 @@ export default function Expenses() {
     if (!canEditExpense(userRole, expense.submitted_by, profile?.id, expense.status)) return;
     setSelectedExpense(null);
     setEditingExpense(expense);
+    setVatInvoice(expense.vat_invoice ?? false);
     setForm({ amount: String(expense.amount), category: expense.category, description: (() => { const its = Array.isArray(expense.items) ? expense.items : []; const auto = its.filter((i: VoucherItem) => i.name?.trim() && Number(i.amount) > 0).map((i: VoucherItem) => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'); return its.length && expense.description === auto ? '' : (expense.description || ''); })(), payment_method: expense.payment_method || 'personal' });
     categoryTouched.current = true;
     setVoucher({ title: expense.title || expense.description?.split('\n')[0] || '경비', department: expense.department || '', position: expenseVoucherPosition(expense.position, submitterRoles[expense.submitted_by]), date: expense.date, accountSubject: expense.account_subject || '', bankName: expense.bank_name || '', bankAccountNumber: expense.bank_account_number || '', bankAccountHolder: expense.bank_account_holder || '' });
-    setItems(Array.isArray(expense.items) && expense.items.length ? expense.items.map((item: VoucherItem) => ({ ...item })) : [{ name: expense.description || expense.title || '경비', amount: expense.amount, note: '' }]);
+    setItems(Array.isArray(expense.items) && expense.items.length ? expense.items.map((item: VoucherItem) => ({ ...item })) : [{ name: expense.description || expense.title || '경비', amount: expense.vat_invoice ? expense.supply_amount ?? 0 : expense.amount, note: '' }]);
     setReceiptFiles([]);
     setExistingReceiptUrls(expenseReceiptUrls(expense));
     setVisibility({ is_confidential: expense.is_confidential ?? false, allowed_viewer_ids: expense.allowed_viewer_ids ?? [] });
@@ -257,7 +267,7 @@ export default function Expenses() {
     const autoApproved = isCeo;
 
     const payload = {
-      amount: itemsTotal,
+      ...expenseTaxInvoicePayload(itemsTotal, vatInvoice),
       category: form.category as any,
       account_subject: voucher.accountSubject || null,
       description: form.description || validItems.map(i => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'),
@@ -289,7 +299,7 @@ export default function Expenses() {
       } else {
         await notifyAdmins(
           '새 경비 청구',
-          `${profile.name_kr}님이 ${formatKRW(itemsTotal)} 경비를 청구했습니다. (${form.category} / ${paymentMethodLabel(form.payment_method)})`,
+          `${profile.name_kr}님이 ${formatKRW(settlement.amount)} 경비를 청구했습니다. (${form.category} / ${paymentMethodLabel(form.payment_method)})${vatInvoice ? ' (세금계산서 발행요청 · VAT 포함)' : ''}`,
           'expense'
         );
         toast({ title: '경비 등록 완료', description: '대표 승인 대기 중입니다.' });
@@ -323,6 +333,27 @@ export default function Expenses() {
   };
 
   const isAdmin = canManageExpenses(userRole);
+
+  const confirmTaxInvoice = async () => {
+    if (!isAdmin || !selectedExpense?.vat_invoice || selectedExpense.tax_invoice_status !== 'requested' || confirmingInvoice) return;
+    setConfirmingInvoice(true);
+    try {
+      const { data, error } = await supabase.from('expenses')
+        .update({ tax_invoice_status: 'issued', tax_invoice_issued_at: new Date().toISOString() })
+        .eq('id', selectedExpense.id).eq('vat_invoice', true).eq('tax_invoice_status', 'requested')
+        .select('*').single();
+      if (error || !data) {
+        toast({ title: '발행 확인 실패', description: error?.message || '현재 발행 상태를 확인해주세요.', variant: 'destructive' });
+        return;
+      }
+      selectExpense(data);
+      await notifyUser(data.submitted_by, '세금계산서 발행완료', `${data.title || '경비'} · ${formatKRW(data.amount)} 세금계산서 발행을 확인했습니다.`, 'expense', data.id);
+      toast({ title: '세금계산서 발행을 확인했습니다' });
+      await fetchData();
+    } finally {
+      setConfirmingInvoice(false);
+    }
+  };
 
   const pendingTotal = expenses.filter(e => e.status === 'Pending').reduce((a, b) => a + b.amount, 0);
   const approvedTotal = expenses.filter(e => e.status === 'Approved').reduce((a, b) => a + b.amount, 0);
@@ -447,6 +478,10 @@ export default function Expenses() {
                       </Select>
                     </div>
                   </div>
+                  <div className="flex items-start gap-2">
+                    <Checkbox id="expense-vat-invoice" checked={vatInvoice} onCheckedChange={value => setVatInvoice(value === true)} disabled={submitting} className="mt-0.5" />
+                    <Label htmlFor="expense-vat-invoice" className="text-sm leading-relaxed cursor-pointer">업체 실비 정산 · 세금계산서 발행 (부가세 10% 자동 추가)</Label>
+                  </div>
                   <div className="space-y-2">
                     <Label>결제계좌 (계좌 사본에서 자동 입력)</Label>
                     <div className="grid gap-2 sm:grid-cols-3">
@@ -468,7 +503,13 @@ export default function Expenses() {
                       ))}
                       <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setItems(l => [...l, { name: '', amount: 0, note: '' }])}><Plus className="h-3.5 w-3.5" />항목 추가</Button>
                     </div>
-                    <p className="text-sm font-semibold text-right">합계 {formatKRW(itemsTotal)}</p>
+                    {vatInvoice ? (
+                      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm tabular-nums">
+                        <dt className="text-muted-foreground">공급가액</dt><dd className="text-right">{formatKRW(settlement.supply)}</dd>
+                        <dt className="text-muted-foreground">부가세(10%)</dt><dd className="text-right">{formatKRW(settlement.vat)}</dd>
+                        <dt className="font-semibold">입금액 합계</dt><dd className="text-right font-semibold">{formatKRW(settlement.amount)}</dd>
+                      </dl>
+                    ) : <p className="text-sm font-semibold text-right">합계 {formatKRW(itemsTotal)}</p>}
                   </div>
                   <div className="space-y-2">
                     <Label>설명</Label>
@@ -481,7 +522,7 @@ export default function Expenses() {
                 </div>
                 <div className="rounded-xl border bg-muted/30 p-2 overflow-x-auto">
                   <p className="text-xs text-muted-foreground px-2 pb-2">미리보기 · A4 실제 사이즈 · 입력하는 대로 서식이 채워집니다</p>
-                  <ExpenseVoucherSheet title={voucher.title} name={editingExpense ? getProfile(editingExpense.submitted_by)?.name_kr || '' : profile?.name_kr || ''} department={voucher.department} position={voucher.position} accountSubject={voucher.accountSubject} items={validItems} date={voucher.date} bankName={voucher.bankName} bankAccountNumber={voucher.bankAccountNumber} bankAccountHolder={voucher.bankAccountHolder} />
+                  <ExpenseVoucherSheet title={voucher.title} name={editingExpense ? getProfile(editingExpense.submitted_by)?.name_kr || '' : profile?.name_kr || ''} department={voucher.department} position={voucher.position} accountSubject={voucher.accountSubject} items={validItems} date={voucher.date} bankName={voucher.bankName} bankAccountNumber={voucher.bankAccountNumber} bankAccountHolder={voucher.bankAccountHolder} vatInvoice={vatInvoice} supplyAmount={settlement.supply} vatAmount={settlement.vat} taxInvoiceStatus="requested" />
                 </div>
               </div>
           </DialogContent>
@@ -572,7 +613,10 @@ export default function Expenses() {
                           </div>
                         )}
                       </TableCell>
-                      <TableCell className="text-right text-sm font-medium">{formatKRW(expense.amount)}</TableCell>
+                      <TableCell className="text-right text-sm font-medium">
+                        {formatKRW(expense.amount)}
+                        {expense.vat_invoice && <div className="mt-1 text-xs font-normal text-muted-foreground whitespace-nowrap">공급가 {formatKRW(expense.supply_amount ?? 0)} + VAT {formatKRW(expense.vat_amount ?? 0)}</div>}
+                      </TableCell>
                       <TableCell>
                         {receiptUrls.length > 0 ? (
                           <Button variant="link" onClick={(e) => { e.stopPropagation(); selectExpense(expense); }} className="h-auto p-0 text-xs text-info flex items-center gap-1">
@@ -582,7 +626,7 @@ export default function Expenses() {
                           <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </TableCell>
-                      <TableCell><StatusBadge status={expense.status} /></TableCell>
+                      <TableCell><div className="flex flex-wrap gap-1"><StatusBadge status={expense.status} />{expense.vat_invoice && <TaxInvoiceBadge status={expense.tax_invoice_status} />}</div></TableCell>
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <div className="flex gap-1 mb-1">
                             {canEditExpense(userRole, expense.submitted_by, profile?.id, expense.status) && <Button size="icon" variant="ghost" aria-label="지출 수정" title="수정" onClick={() => startEditing(expense)}><Pencil className="h-4 w-4" /></Button>}
@@ -704,11 +748,22 @@ export default function Expenses() {
                     <div className="text-muted-foreground">결제계좌</div>
                     <div className="col-span-2 break-all">{[selectedExpense.bank_name, selectedExpense.bank_account_number, selectedExpense.bank_account_holder].filter(Boolean).join(' / ')}</div>
                   </>}
-                  <div className="text-muted-foreground">금액</div>
+                  {selectedExpense.vat_invoice && <>
+                    <div className="text-muted-foreground">공급가액</div><div className="col-span-2">{formatKRW(selectedExpense.supply_amount ?? 0)}</div>
+                    <div className="text-muted-foreground">부가세(10%)</div><div className="col-span-2">{formatKRW(selectedExpense.vat_amount ?? 0)}</div>
+                    <div className="text-muted-foreground">세금계산서</div><div className="col-span-2"><TaxInvoiceBadge status={selectedExpense.tax_invoice_status} />{selectedExpense.tax_invoice_issued_at && <p className="mt-1 text-xs text-muted-foreground">발행 확인 {new Date(selectedExpense.tax_invoice_issued_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</p>}</div>
+                  </>}
+                  <div className="text-muted-foreground">{selectedExpense.vat_invoice ? '입금액 합계' : '금액'}</div>
                   <div className="col-span-2 font-semibold">{formatKRW(selectedExpense.amount)}</div>
                   <div className="text-muted-foreground">상태</div>
                   <div className="col-span-2"><StatusBadge status={selectedExpense.status} /></div>
                 </div>
+                {selectedExpense.vat_invoice && selectedExpense.tax_invoice_status === 'requested' && (
+                  <div className="space-y-2 border-t pt-3">
+                    <p className="text-xs text-warning">발행요청 상태에서도 승인할 수 있습니다. 입금 전 세금계산서 발행 확인이 필요합니다.</p>
+                    {canApprove && <Button variant="outline" size="sm" disabled={confirmingInvoice} onClick={confirmTaxInvoice}><CheckCircle className="mr-1 h-4 w-4" />{confirmingInvoice ? '확인 중...' : '세금계산서 발행 확인'}</Button>}
+                  </div>
+                )}
                 {(canApprove || selectedExpense.submitted_by === profile?.id) ? (
                   <div className="space-y-3">
                     <ExpenseVisibilityControl value={detailVisibility} onChange={setDetailVisibility} profiles={profiles} submitterId={selectedExpense.submitted_by} disabled={savingVisibility} />
@@ -746,8 +801,12 @@ export default function Expenses() {
                       department={selectedExpense.department}
                       position={expenseVoucherPosition(selectedExpense.position, submitterRoles[selectedExpense.submitted_by])}
                       accountSubject={selectedExpense.account_subject}
-                      items={Array.isArray(selectedExpense.items) && selectedExpense.items.length ? selectedExpense.items : [{ name: selectedExpense.description || '경비', amount: selectedExpense.amount, note: '' }]}
+                      items={Array.isArray(selectedExpense.items) && selectedExpense.items.length ? selectedExpense.items : [{ name: selectedExpense.description || '경비', amount: selectedExpense.vat_invoice ? selectedExpense.supply_amount ?? 0 : selectedExpense.amount, note: '' }]}
                       date={selectedExpense.date}
+                      vatInvoice={selectedExpense.vat_invoice}
+                      supplyAmount={selectedExpense.supply_amount}
+                      vatAmount={selectedExpense.vat_amount}
+                      taxInvoiceStatus={selectedExpense.tax_invoice_status}
                       bankName={selectedExpense.bank_name}
                       bankAccountNumber={selectedExpense.bank_account_number}
                       bankAccountHolder={selectedExpense.bank_account_holder}
