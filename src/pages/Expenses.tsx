@@ -267,7 +267,7 @@ export default function Expenses() {
     const autoApproved = isCeo;
 
     const payload = {
-      ...expenseTaxInvoicePayload(itemsTotal, vatInvoice),
+      ...expenseTaxInvoicePayload(itemsTotal, vatInvoice, editingExpense ?? undefined),
       category: form.category as any,
       account_subject: voucher.accountSubject || null,
       description: form.description || validItems.map(i => `${i.name} ${Number(i.amount).toLocaleString('ko-KR')}원`).join('\n'),

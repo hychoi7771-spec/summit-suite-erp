@@ -5,15 +5,20 @@ export function expenseSettlementAmounts(supply: number, enabled: boolean) {
   return { supply, vat, amount: supply + vat };
 }
 
-export function expenseTaxInvoicePayload(supply: number, enabled: boolean) {
+export function expenseTaxInvoicePayload(
+  supply: number,
+  enabled: boolean,
+  current?: { vat_invoice?: boolean; tax_invoice_status?: TaxInvoiceStatus; tax_invoice_issued_at?: string | null },
+) {
   const totals = expenseSettlementAmounts(supply, enabled);
+  const keepIssued = enabled && current?.vat_invoice === true && current?.tax_invoice_status === 'issued';
   return {
     amount: totals.amount,
     vat_invoice: enabled,
     supply_amount: enabled ? totals.supply : null,
     vat_amount: enabled ? totals.vat : null,
-    tax_invoice_status: enabled ? 'requested' as const : null,
-    tax_invoice_issued_at: null,
+    tax_invoice_status: enabled ? (keepIssued ? 'issued' as const : 'requested' as const) : null,
+    tax_invoice_issued_at: keepIssued ? current?.tax_invoice_issued_at ?? null : null,
   };
 }
 
