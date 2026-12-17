@@ -10,8 +10,10 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Download, FileSpreadsheet } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
-import type { TaskCategory } from '@/components/tasks/CategoryBar';
+import { fetchTasksForReport } from '@/lib/taskQueries';
+import type { TaskCategory } from '@/components/tasks/types';
 
 type StatusKey = 'todo' | 'in-progress' | 'review' | 'done' | 'scheduled';
 
@@ -39,12 +41,11 @@ const COL_WIDTH: Record<ColumnKey, number> = {
 };
 
 interface Props {
-  tasks: any[];
   profiles: any[];
   categories: TaskCategory[];
 }
 
-export default function TaskExportDialog({ tasks, profiles, categories }: Props) {
+export default function TaskExportDialog({ profiles, categories }: Props) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
 
@@ -66,6 +67,16 @@ export default function TaskExportDialog({ tasks, profiles, categories }: Props)
   const [columns, setColumns] = useState<ColumnKey[]>([...ALL_COLUMNS]);
 
   const today = new Date().toISOString().slice(0, 10);
+
+  // 리포트는 과거 완료 업무까지 필요하므로, 창을 열었을 때 지정한 기간(없으면 전체 기간)을 따로 조회한다.
+  const reportQuery = useQuery({
+    queryKey: ['tasks', 'report', dateField, from, to],
+    queryFn: () => fetchTasksForReport(dateField, from, to),
+    enabled: open,
+    staleTime: 30_000,
+  });
+  const tasks: any[] = useMemo(() => reportQuery.data || [], [reportQuery.data]);
+  const reportReady = reportQuery.isSuccess && !reportQuery.isFetching;
 
   const projectNames = useMemo(
     () => Array.from(new Set(tasks.map(t => t.project_name).filter(Boolean))).sort() as string[],
@@ -143,6 +154,10 @@ export default function TaskExportDialog({ tasks, profiles, categories }: Props)
   const handleExport = () => {
     if (columns.length === 0) {
       toast({ title: '내보낼 항목을 1개 이상 선택하세요', variant: 'destructive' });
+      return;
+    }
+    if (!reportReady) {
+      toast({ title: '업무를 아직 불러오지 못했습니다', variant: 'destructive' });
       return;
     }
     if (filtered.length === 0) {
@@ -378,10 +393,22 @@ export default function TaskExportDialog({ tasks, profiles, categories }: Props)
         </ScrollArea>
 
         <div className="pt-3 border-t space-y-2">
-          <p className="text-sm text-muted-foreground">조건에 맞는 업무 <span className="font-semibold text-foreground">{filtered.length}</span>건</p>
+          {reportQuery.isError ? (
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-destructive">업무를 불러오지 못했습니다.</span>
+              <Button variant="outline" size="sm" onClick={() => reportQuery.refetch()}>다시 시도</Button>
+            </div>
+          ) : !reportReady ? (
+            <p className="text-sm text-muted-foreground">{from || to ? '지정한 기간의 업무를 불러오는 중' : '전체 기간의 업무를 불러오는 중'}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {from || to ? '지정한 기간' : '전체 기간'} {tasks.length.toLocaleString()}건 중 조건에 맞는 업무{' '}
+              <span className="font-semibold text-foreground">{filtered.length.toLocaleString()}</span>건
+            </p>
+          )}
           <div className="flex gap-2">
             <Button variant="outline" onClick={resetAll} className="shrink-0">초기화</Button>
-            <Button className="flex-1 gap-2" onClick={handleExport}>
+            <Button className="flex-1 gap-2" onClick={handleExport} disabled={!reportReady}>
               <Download className="h-4 w-4" />엑셀 다운로드
             </Button>
           </div>

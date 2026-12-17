@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isNavEnabled } from "@/config/navigation";
 import { useNavigate } from "react-router-dom";
 import {
   CommandDialog,
@@ -191,6 +192,7 @@ export function CommandPalette({
   const filterRole = (items: Cmd[]) =>
     items.filter(
       (i) =>
+        isNavEnabled(i.to) &&
         (!i.managerOnly || isManager) &&
         (!i.roles || (userRole ? i.roles.includes(userRole) : false)),
     );

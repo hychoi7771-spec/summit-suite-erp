@@ -1,1170 +1,284 @@
-import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { useCallback, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Plus, Calendar, FileText, Palette, Pencil, Trash2, AlertTriangle, ChevronLeft, ChevronRight, FolderKanban, GanttChartSquare, LayoutList, CalendarDays, ListTodo } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Archive, CalendarDays, FolderKanban, GanttChartSquare, LayoutList, ListTodo, Sun } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { PageSkeleton } from '@/components/shared/PageSkeleton';
-import { EmptyState } from '@/components/shared/EmptyState';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { useToast } from '@/hooks/use-toast';
-import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { differenceInDays, parseISO, startOfDay } from 'date-fns';
+import { useTasksData } from '@/hooks/useTasksData';
+import { useTaskFilters } from '@/hooks/useTaskFilters';
+import { RECENT_DONE_DAYS, bucketTasks, isBoardTask, withOngoingTag, type TaskStatus, type TodayBucket } from '@/lib/taskBuckets';
 import DesignRequestDialog from '@/components/tasks/DesignRequestDialog';
+import DesignRequestDetail from '@/components/tasks/DesignRequestDetail';
 import TaskExportDialog from '@/components/tasks/TaskExportDialog';
 import TaskTemplateDialog from '@/components/tasks/TaskTemplateDialog';
-import { runDueTemplates } from '@/lib/taskTemplates';
-
-import DesignRequestDetail from '@/components/tasks/DesignRequestDetail';
 import TaskDetailDialog from '@/components/tasks/TaskDetailDialog';
-import GanttChart from '@/components/tasks/GanttChart';
-import TaskCalendarView from '@/components/tasks/TaskCalendarView';
 import TaskListView from '@/components/tasks/TaskListView';
-import TaskBoardCard from '@/components/tasks/TaskBoardCard';
-import CategoryBar, { TaskCategory } from '@/components/tasks/CategoryBar';
-import TaskFilterToolbar, { BoardToggles } from '@/components/tasks/TaskFilterToolbar';
 import CategoryManageDialog from '@/components/tasks/CategoryManageDialog';
-import { notifyAdmins, notifyUser } from '@/lib/notifications';
-import { PromotionSubForm, emptyPromotionSubForm, upsertPromotionForTask, resolveOrCreateProduct, resolveOrCreateChannel, type PromotionSubFormValue } from '@/components/promotions/PromotionSubForm';
+import TaskCreateDialog from '@/components/tasks/TaskCreateDialog';
+import TaskEditDialog from '@/components/tasks/TaskEditDialog';
+import TaskSummaryBar from '@/components/tasks/TaskSummaryBar';
+import TaskFilters from '@/components/tasks/TaskFilters';
+import TodayTab from '@/components/tasks/TodayTab';
+import BoardTab from '@/components/tasks/BoardTab';
+import ArchiveTab from '@/components/tasks/ArchiveTab';
+import { CalendarTab, GanttTab } from '@/components/tasks/PeriodTabs';
 
-const TOGGLES_STORAGE_KEY = 'task-board-toggles-v2';
-const DEFAULT_TOGGLES: BoardToggles = { hideDone: false, compact: false, myOnly: false, overdueOnly: false };
-
-type TaskStatus = 'todo' | 'in-progress' | 'review' | 'done' | 'scheduled';
-
-const columnsConfig: { status: TaskStatus; label: string }[] = [
-  { status: 'todo', label: '할 일' },
-  { status: 'in-progress', label: '진행 중' },
-  { status: 'review', label: '검토' },
-  { status: 'done', label: '완료' },
-  { status: 'scheduled', label: '예약' },
-];
-
-/** 마감기일을 특정할 수 없는 업무: '상시(완료 시 종결)' 표시용 태그 */
-const ONGOING_TAG = '상시';
+const TABS = ['today', 'board', 'list', 'calendar', 'gantt', 'archive'] as const;
+type TabKey = typeof TABS[number];
 
 export default function Tasks() {
   const { profile, userRole } = useAuth();
-  const { toast } = useToast();
   const isAdmin = userRole === 'ceo' || userRole === 'general_director';
-  const [activeTab, setActiveTab] = useState('board');
-  const [taskList, setTaskList] = useState<any[]>([]);
-  const [profiles, setProfiles] = useState<any[]>([]);
-  const [products, setProducts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const data = useTasksData();
+  const { tasks, profiles, categories, products } = data;
+  const filters = useTaskFilters({ profileId: profile?.id, profiles, categories });
+  const { searchParams, setParam } = filters;
+
+  // 탭은 주소에 둔다. ?assignee= 링크로 들어오면 기존처럼 보드를 먼저 보여준다.
+  const tabParam = searchParams.get('tab') as TabKey | null;
+  const activeTab: TabKey = tabParam && TABS.includes(tabParam) ? tabParam : (searchParams.get('assignee') ? 'board' : 'today');
+  const setActiveTab = (t: string) => setParam('tab', t);
+  const scope: 'mine' | 'team' = isAdmin && searchParams.get('scope') === 'team' ? 'team' : 'mine';
+  const archiveMonth = searchParams.get('month') || '';
+
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [createMode, setCreateMode] = useState<'now' | 'scheduled'>('now');
-  const [taskForm, setTaskForm] = useState({ title: '', description: '', priority: 'medium', assignee_id: profile?.id || '', start_date: '', due_date: '', project_name: '', category_id: '', due_mode: 'date' as 'date' | 'ongoing' });
-  const [promotionSubForm, setPromotionSubForm] = useState<PromotionSubFormValue>(emptyPromotionSubForm);
-  const [selectedProject, setSelectedProject] = useState<string>('all');
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedAssignee, setSelectedAssignee] = useState<string>(searchParams.get('assignee') || 'all');
-  const [dateFrom, setDateFrom] = useState<string>('');
-  const [dateTo, setDateTo] = useState<string>('');
-  const [dateField, setDateField] = useState<'due_date' | 'start_date'>('due_date');
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false);
   const [selectedDesignTask, setSelectedDesignTask] = useState<any>(null);
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [editingTask, setEditingTask] = useState<any>(null);
-  const [editForm, setEditForm] = useState({ title: '', description: '', priority: 'medium', assignee_id: '', start_date: '', due_date: '', project_name: '', category_id: '', due_mode: 'date' as 'date' | 'ongoing' });
-  // Phase 1: categories + filters + toggles
-  const [categories, setCategories] = useState<TaskCategory[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>('all'); // 'all' | '__none__' | id
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [quickFilter, setQuickFilter] = useState<'overdue' | 'week' | null>(null);
-  const [toggles, setToggles] = useState<BoardToggles>(() => {
-    if (typeof window === 'undefined') return DEFAULT_TOGGLES;
-    try {
-      const raw = localStorage.getItem(TOGGLES_STORAGE_KEY);
-      return raw ? { ...DEFAULT_TOGGLES, ...JSON.parse(raw) } : DEFAULT_TOGGLES;
-    } catch { return DEFAULT_TOGGLES; }
-  });
-  const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false);
-
-  // Persist toggles
-  useEffect(() => {
-    try { localStorage.setItem(TOGGLES_STORAGE_KEY, JSON.stringify(toggles)); } catch { /* noop */ }
-  }, [toggles]);
-
-  // Debounce search 300ms
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedSearch(search.trim().toLowerCase()), 300);
-    return () => clearTimeout(id);
-  }, [search]);
-
-  const handleToggleChange = (key: keyof BoardToggles, value: boolean) =>
-    setToggles(t => ({ ...t, [key]: value }));
-
-  const getProfile = (id: string | null) => profiles.find(p => p.id === id);
-
-  useEffect(() => { fetchData(); }, []);
-
-  // URL ?assignee=<id> 딥링크 → 필터 동기화
-  useEffect(() => {
-    const a = searchParams.get('assignee');
-    if (a && a !== selectedAssignee) setSelectedAssignee(a);
-  }, [searchParams]);
-
-
-  // 본인 프로필 로드 시 폼 기본 담당자를 본인으로 설정
-  useEffect(() => {
-    if (profile?.id) {
-      setTaskForm(f => f.assignee_id ? f : { ...f, assignee_id: profile.id });
-    }
-  }, [profile?.id]);
-
-  // 다이얼로그 열릴 때 담당자가 비어있으면 본인으로 설정
-  useEffect(() => {
-    if (taskDialogOpen && profile?.id && !taskForm.assignee_id) {
-      setTaskForm(f => ({ ...f, assignee_id: profile.id }));
-    }
-  }, [taskDialogOpen, profile?.id]);
-
-  // Realtime: keep board in sync with check-in updates and other clients
-  useEffect(() => {
-    const channel = supabase
-      .channel('tasks-page-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => {
-        fetchData();
-      })
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, []);
-
-  const fetchAllTasks = async () => {
-    // PostgREST는 1회 요청당 최대 1000행만 반환 → 페이지네이션으로 전체 조회
-    const pageSize = 1000;
-    let from = 0;
-    const all: any[] = [];
-    // 최대 20페이지(2만건)까지 안전하게 조회
-    for (let i = 0; i < 20; i++) {
-      const { data, error } = await supabase
-        .from('tasks')
-        .select('*')
-        .order('position', { ascending: true })
-        .order('created_at', { ascending: true })
-        .range(from, from + pageSize - 1);
-      if (error) break;
-      const rows = data || [];
-      all.push(...rows);
-      if (rows.length < pageSize) break;
-      from += pageSize;
-    }
-    return all;
-  };
-
-  const fetchData = async () => {
-    const [taskRows, profRes, catRes, prodRes] = await Promise.all([
-      fetchAllTasks(),
-      supabase.from('profiles').select('id, name, name_kr, avatar, deleted_at'),
-      supabase.from('task_categories').select('*').order('sort_order', { ascending: true }),
-      supabase.from('products').select('id, name'),
-    ]);
-    let tasks = taskRows;
-
-
-    // Auto-promote scheduled tasks whose start_date has arrived
-    const today = new Date().toISOString().slice(0, 10);
-    const duePromote = tasks.filter((t: any) => t.status === 'scheduled' && t.start_date && t.start_date <= today);
-    if (duePromote.length > 0) {
-      const ids = duePromote.map((t: any) => t.id);
-      await supabase.from('tasks').update({ status: 'todo' as any }).in('id', ids);
-      if (profile) {
-        await supabase.from('task_history').insert(
-          duePromote.map((t: any) => ({ task_id: t.id, user_id: profile.id, field_name: 'status', old_value: 'scheduled', new_value: 'todo' }))
-        );
-      }
-      tasks = tasks.map((t: any) => ids.includes(t.id) ? { ...t, status: 'todo' } : t);
-    }
-
-    setTaskList(tasks);
-    setProfiles(profRes.data || []);
-    setCategories((catRes.data || []) as TaskCategory[]);
-    setProducts(prodRes.data || []);
-    setLoading(false);
-
-    // 반복 템플릿: 오늘 생성 대상 자동 등록
-    try {
-      const created = await runDueTemplates(profile?.id);
-      if (created > 0) {
-        toast({ title: '반복 업무 자동 생성', description: `${created}건의 업무가 템플릿에서 생성되었습니다.` });
-        const refreshed = await fetchAllTasks();
-        setTaskList(refreshed);
-      }
-    } catch { /* noop */ }
-  };
-
-
-  // 설명 문구에서 "상품명 가격" 형태의 라인을 파싱해 품목별 행사 항목을 추출
-  const parsePromoLinesFromDescription = (desc: string) => {
-    if (!desc || products.length === 0) return [] as { product_id: string; product_name: string; promo_price: number; regular_price: number | null }[];
-    const sorted = [...products].sort((a, b) => (b.name?.length || 0) - (a.name?.length || 0));
-    const items: { product_id: string; product_name: string; promo_price: number; regular_price: number | null }[] = [];
-    const seen = new Set<string>();
-    for (const raw of desc.split(/\r?\n/)) {
-      const line = raw.trim();
-      if (!line) continue;
-      const matched = sorted.find(p => p.name && line.toLowerCase().includes(String(p.name).toLowerCase()));
-      if (!matched) continue;
-      const nums = (line.match(/\d[\d,]*/g) || []).map(n => Number(n.replace(/,/g, ''))).filter(n => n >= 100);
-      if (nums.length === 0) continue;
-      let promo: number, regular: number | null = null;
-      if (nums.length >= 2) {
-        const sortedNums = [...nums].sort((a, b) => a - b);
-        promo = sortedNums[0];
-        regular = sortedNums[sortedNums.length - 1];
-        if (regular === promo) regular = null;
-      } else {
-        promo = nums[0];
-      }
-      if (seen.has(matched.id)) continue;
-      seen.add(matched.id);
-      items.push({ product_id: matched.id, product_name: matched.name, promo_price: promo, regular_price: regular });
-    }
-    return items;
-  };
-
-  const handleDragEnd = async (result: DropResult) => {
-    const { destination, source, draggableId } = result;
-    if (!destination) return;
-    if (destination.droppableId === source.droppableId && destination.index === source.index) return;
-    const newStatus = destination.droppableId as TaskStatus;
-    setTaskList(prev => prev.map(task => task.id === draggableId ? { ...task, status: newStatus } : task));
-    const { error } = await supabase.from('tasks').update({ status: newStatus }).eq('id', draggableId);
-    if (error) { toast({ title: '상태 변경 실패', variant: 'destructive' }); fetchData(); }
-  };
-
-  const handleAddTask = async () => {
-    if (!taskForm.title) return;
-    if (submitting) return; // 중복 제출 방지
-    if (createMode === 'scheduled' && !taskForm.start_date) {
-      toast({ title: '예약 등록 실패', description: '예약 업무는 시작일이 필수입니다.', variant: 'destructive' });
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      const finalStatus: TaskStatus =
-        createMode === 'scheduled' && taskForm.start_date && taskForm.start_date > today
-          ? 'scheduled'
-          : 'todo';
-      const promoCategory = categories.find((c: any) => c.system_slug === 'promotion');
-      // 카테고리 결정: 사용자 선택 또는 AI 자동 분류
-      let resolvedCategoryId: string | null = taskForm.category_id || null;
-      if (!resolvedCategoryId && categories.length > 0) {
-        try {
-          const { data: ai } = await supabase.functions.invoke('classify-task', {
-            body: {
-              title: taskForm.title,
-              description: taskForm.description || '',
-              categories: categories.map((c: any) => ({ id: c.id, name: c.name })),
-            },
-          });
-          if (ai?.category_id) resolvedCategoryId = ai.category_id;
-        } catch (e) {
-          console.warn('auto-classify failed', e);
-        }
-      }
-
-      const isPromo = !!(resolvedCategoryId && promoCategory && resolvedCategoryId === promoCategory.id);
-      const parsedItems = isPromo ? parsePromoLinesFromDescription(taskForm.description) : [];
-      const useMulti = isPromo && parsedItems.length > 0;
-      // 행사 서브폼에 최소한의 정보가 있을 때만 행사 자동등록 (다중 파싱은 별도)
-      const hasPromoInfo = !!(
-        promotionSubForm.product_name.trim() ||
-        promotionSubForm.channel_name.trim() ||
-        promotionSubForm.md_id ||
-        promotionSubForm.promo_price
-      );
-
-      const { data: inserted, error } = await supabase.from('tasks').insert({
-        title: taskForm.title,
-        description: taskForm.description || null,
-        priority: taskForm.priority as any,
-        assignee_id: taskForm.assignee_id || profile?.id || null,
-        start_date: taskForm.start_date || null,
-        due_date: taskForm.due_mode === 'ongoing' ? null : (taskForm.due_date || null),
-        tags: taskForm.due_mode === 'ongoing' ? [ONGOING_TAG] : [],
-        project_name: taskForm.project_name || null,
-        category_id: resolvedCategoryId,
-        status: finalStatus as any,
-      } as any).select('id').single();
-      if (error) {
-        toast({ title: '업무 등록 실패', description: error.message, variant: 'destructive' });
-        return;
-      }
-
-      if (isPromo && inserted?.id && (useMulti || hasPromoInfo)) {
-        try {
-          if (useMulti) {
-            const resolvedChannelId = promotionSubForm.channel_id
-              || (promotionSubForm.channel_name.trim()
-                ? await resolveOrCreateChannel(promotionSubForm.channel_name, promotionSubForm.md_id)
-                : null);
-            const rows = parsedItems.map(it => ({
-              product_id: it.product_id,
-              channel_id: resolvedChannelId,
-              md_id: promotionSubForm.md_id || null,
-              kind: promotionSubForm.kind || 'other',
-              placement: promotionSubForm.placement || null,
-              regular_price: it.regular_price,
-              promo_price: it.promo_price,
-              start_date: taskForm.start_date || null,
-              end_date: taskForm.due_date || null,
-              task_id: inserted.id,
-              created_by: profile?.id,
-            }));
-            const { data: promos, error: pErr } = await supabase.from('promotions').insert(rows as any).select('id');
-            if (pErr) throw pErr;
-            if (promos && promos[0]) {
-              await supabase.from('tasks').update({ promotion_id: promos[0].id } as any).eq('id', inserted.id);
-            }
-            toast({ title: `행사 ${rows.length}건이 자동 등록되었습니다` });
-          } else {
-            await upsertPromotionForTask({
-              taskId: inserted.id,
-              form: promotionSubForm,
-              startDate: taskForm.start_date,
-              endDate: taskForm.due_date,
-              createdBy: profile?.id,
-            });
-            toast({ title: '행사 현황에 자동 등록되었습니다' });
-          }
-        } catch (e: any) {
-          toast({ title: '행사 정보 저장 실패', description: e.message, variant: 'destructive' });
-        }
-      }
-
-
-      await notifyAdmins(
-        finalStatus === 'scheduled' ? '새 예약 업무 등록' : '새 업무 등록',
-        `"${taskForm.title}" 업무가 ${finalStatus === 'scheduled' ? `${taskForm.start_date}에 예약` : '등록'}되었습니다.`,
-        'task'
-      );
-      if (taskForm.assignee_id && taskForm.assignee_id !== profile?.id) {
-        await notifyUser(taskForm.assignee_id, '업무 배정', `"${taskForm.title}" 업무가 배정되었습니다.`, 'task');
-      }
-      toast({ title: finalStatus === 'scheduled' ? '예약 업무 등록 완료' : '업무 등록 완료' });
-      setTaskDialogOpen(false);
-      setTaskForm({ title: '', description: '', priority: 'medium', assignee_id: profile?.id || '', start_date: '', due_date: '', project_name: '', category_id: '', due_mode: 'date' });
-      setPromotionSubForm(emptyPromotionSubForm);
-      setCreateMode('now');
-      fetchData();
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-
-
-  const getDaysLeft = (dueDate: string | null) => {
-    if (!dueDate) return null;
-    return differenceInDays(startOfDay(parseISO(dueDate)), startOfDay(new Date()));
-  };
-
-  /** 상시 업무(완료 시 종결) — 마감일을 특정할 수 없는 업무는 '상시' 태그로 표시 */
-  const isOngoingTask = (task: any) => Array.isArray(task?.tags) && task.tags.includes(ONGOING_TAG);
-
-  const withOngoingTag = (tags: any, ongoing: boolean) => {
-    const base = (Array.isArray(tags) ? tags : []).filter((t: string) => t !== ONGOING_TAG);
-    return ongoing ? [...base, ONGOING_TAG] : base;
-  };
+  const [focus, setFocus] = useState<{ bucket: TodayBucket; at: number } | null>(null);
 
   // 수정/삭제는 본인 담당 업무 또는 관리자(대표/총괄이사)만 가능
-  const canEditTask = (task: any) => isAdmin || (!!profile && task?.assignee_id === profile.id);
+  const canEditTask = useCallback(
+    (task: any) => isAdmin || (!!profile && task?.assignee_id === profile.id),
+    [isAdmin, profile],
+  );
 
-  const openEditDialog = (task: any, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setEditingTask(task);
-    setEditForm({
-      title: task.title || '',
-      description: task.description || '',
-      priority: task.priority || 'medium',
-      assignee_id: task.assignee_id || '',
-      start_date: task.start_date || '',
-      due_date: task.due_date || '',
-      project_name: task.project_name || '',
-      category_id: task.category_id || '',
-      due_mode: isOngoingTask(task) ? 'ongoing' : 'date',
+  /** 보드·리스트·오늘 탭 대상: 미완료 전체 + 최근 14일 완료 */
+  const boardTasks = useMemo(() => tasks.filter(t => isBoardTask(t)), [tasks]);
+  const activeTasks = useMemo(() => tasks.filter(t => t.status !== 'done'), [tasks]);
+  const filteredBoardTasks = useMemo(() => boardTasks.filter(filters.matches), [boardTasks, filters.matches]);
+
+  /** 오늘 탭: 기본은 본인 업무, 관리자가 '전체 팀'을 고르면 담당자 필터를 따른다 */
+  const todayBuckets = useMemo(() => {
+    const scoped = activeTasks.filter(t => {
+      if (!filters.matchesBase(t)) return false;
+      if (scope === 'team') return filters.matchesAssignee(t);
+      return !!profile && t.assignee_id === profile.id;
     });
-  };
+    return bucketTasks(scoped);
+  }, [activeTasks, filters.matchesBase, filters.matchesAssignee, scope, profile]);
 
-  const handleEditTask = async () => {
-    if (!editingTask || !editForm.title) return;
-    const { error } = await supabase.from('tasks').update({
-      title: editForm.title,
-      description: editForm.description || null,
-      priority: editForm.priority as any,
-      assignee_id: editForm.assignee_id || null,
-      start_date: editForm.start_date || null,
-      due_date: editForm.due_mode === 'ongoing' ? null : (editForm.due_date || null),
-      tags: withOngoingTag(editingTask.tags, editForm.due_mode === 'ongoing'),
-      project_name: editForm.project_name || null,
-      category_id: editForm.category_id || null,
-    } as any).eq('id', editingTask.id);
-    if (error) {
-      toast({ title: '수정 실패', description: error.message, variant: 'destructive' });
-    } else {
-      toast({ title: '업무 수정 완료' });
-      setEditingTask(null);
-      fetchData();
-    }
-  };
+  const openTask = (task: any) => (task.is_design_request ? setSelectedDesignTask(task) : setEditingTask(task));
+  const openDetail = (task: any) => (task.is_design_request ? setSelectedDesignTask(task) : setSelectedTask(task));
 
-  const handleDeleteTask = async (taskId: string, e: React.MouseEvent) => {
+  const handleDelete = async (taskId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!confirm('이 업무를 삭제하시겠습니까?')) return;
-    const { error } = await supabase.from('tasks').delete().eq('id', taskId);
-    if (error) {
-      toast({ title: '삭제 실패', description: error.message, variant: 'destructive' });
-    } else {
-      toast({ title: '업무 삭제 완료' });
-      fetchData();
-    }
+    await data.deleteTask(taskId);
   };
 
-  // Quick navigation order excludes 'scheduled' (it's auto-promoted to 'todo')
-  const statusOrder: TaskStatus[] = ['todo', 'in-progress', 'review', 'done'];
-  const statusLabels: Record<string, string> = { todo: '할 일', 'in-progress': '진행 중', review: '검토', done: '완료', scheduled: '예약' };
+  const handleDueChange = (task: any, date: string) =>
+    data.updateTask(
+      task,
+      { due_date: date, tags: withOngoingTag(task.tags, false) },
+      { field: 'due_date', oldValue: task.due_date || null, newValue: date },
+    );
 
-  const handleQuickStatusChange = async (taskId: string, currentStatus: TaskStatus, direction: 'prev' | 'next', e: React.MouseEvent) => {
-    e.stopPropagation();
-    const idx = statusOrder.indexOf(currentStatus);
-    const newIdx = direction === 'next' ? idx + 1 : idx - 1;
-    if (newIdx < 0 || newIdx >= statusOrder.length) return;
-    const newStatus = statusOrder[newIdx];
-    setTaskList(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t));
-    const { error } = await supabase.from('tasks').update({ status: newStatus }).eq('id', taskId);
-    if (error) { toast({ title: '상태 변경 실패', variant: 'destructive' }); fetchData(); return; }
-    if (profile) {
-      await supabase.from('task_history').insert({ task_id: taskId, user_id: profile.id, field_name: 'status', old_value: currentStatus, new_value: newStatus });
-    }
-    toast({ title: `${statusLabels[currentStatus]} → ${statusLabels[newStatus]}` });
-  };
+  if (data.loading) return <PageSkeleton variant="board" />;
 
-  if (loading) {
-    return <PageSkeleton variant="board" />;
+  if (data.error) {
+    return (
+      <div className="space-y-4">
+        <PageHeader icon={ListTodo} title="업무 관리" tone="blue" />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-card p-4 text-sm">
+          <span>업무를 불러오지 못했습니다.</span>
+          <Button variant="outline" className="h-11 md:h-9" onClick={data.reload}>다시 시도</Button>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-4 animate-fade-in">
       <PageHeader
         icon={ListTodo}
         title="업무 관리"
-        description="칸반 보드와 간트차트로 업무를 관리하세요"
+        description="오늘 할 일과 진행 상황을 확인합니다"
         tone="blue"
         actions={
-          <div className="flex items-center gap-2">
-          <TaskExportDialog tasks={taskList} profiles={profiles} categories={categories} />
-          <TaskTemplateDialog profiles={profiles} categories={categories} onSuccess={fetchData} />
-
-          <DesignRequestDialog profiles={profiles} onSuccess={fetchData} />
-          <Dialog open={taskDialogOpen} onOpenChange={setTaskDialogOpen}>
-            <DialogTrigger asChild>
-              <Button className="gap-2 shrink-0"><Plus className="h-4 w-4" />새 업무 등록</Button>
-            </DialogTrigger>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
-              <DialogHeader className="sticky top-0 bg-background z-10 pb-2"><DialogTitle>새 업무 등록</DialogTitle></DialogHeader>
-              <Tabs value={createMode} onValueChange={(v) => setCreateMode(v as 'now' | 'scheduled')} className="mt-2">
-                <TabsList className="grid w-full grid-cols-2 sticky top-12 bg-background z-10">
-                  <TabsTrigger value="now" className="gap-1.5"><Plus className="h-3.5 w-3.5" />즉시 등록</TabsTrigger>
-                  <TabsTrigger value="scheduled" className="gap-1.5"><Calendar className="h-3.5 w-3.5" />예약 등록</TabsTrigger>
-                </TabsList>
-                <div className="space-y-4 mt-4">
-                  {createMode === 'scheduled' && (
-                    <div className="rounded-md bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800/50 px-3 py-2 text-xs text-purple-700 dark:text-purple-300">
-                      예약 업무는 <strong>시작일</strong>이 도래하면 자동으로 '할 일' 칸반으로 이동합니다.
-                    </div>
-                  )}
-                  {(() => {
-                    const promoCat = (categories as any[]).find((c: any) => c.system_slug === 'promotion');
-                    const isPromoSelected = !!(promoCat && taskForm.category_id === promoCat.id);
-                    if (!isPromoSelected) return null;
-                    const parsed = parsePromoLinesFromDescription(taskForm.description);
-                    return (
-                      <div className="rounded-md bg-fuchsia-50 dark:bg-fuchsia-900/20 border border-fuchsia-200 dark:border-fuchsia-800/50 px-3 py-2 text-xs text-fuchsia-700 dark:text-fuchsia-300 space-y-1">
-                        <div>🎉 <strong>행사</strong> 카테고리 선택 — 아래 행사 정보가 함께 저장되며 <strong>행사 현황</strong>에 자동 반영됩니다.</div>
-                        <div>💡 <strong>설명</strong>에 <code className="px-1 rounded bg-fuchsia-100">상품명 12000</code> 또는 <code className="px-1 rounded bg-fuchsia-100">상품명 15000 12000</code>처럼 여러 줄 입력 시 <strong>품목별로 자동 등록</strong>됩니다.</div>
-                        {parsed.length > 0 && (
-                          <div className="mt-1.5 pt-1.5 border-t border-fuchsia-200/60">
-                            <div className="font-medium mb-1">자동 인식된 품목 ({parsed.length}건):</div>
-                            <ul className="space-y-0.5">
-                              {parsed.map(it => (
-                                <li key={it.product_id} className="flex items-center gap-1.5">
-                                  <span className="font-medium">{it.product_name}</span>
-                                  <span className="text-fuchsia-600">
-                                    {it.regular_price ? `₩${it.regular_price.toLocaleString()} → ` : ''}
-                                    ₩{it.promo_price.toLocaleString()}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                  <div className="space-y-2">
-                    <Label>프로젝트 (선택)</Label>
-                    {[...new Set(taskList.map(t => t.project_name).filter(Boolean))].length > 0 && (
-                      <Select
-                        value={taskForm.project_name || '__none__'}
-                        onValueChange={v => setTaskForm(f => ({ ...f, project_name: v === '__none__' ? '' : v }))}
-                      >
-                        <SelectTrigger><SelectValue placeholder="기존 프로젝트에서 선택" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__none__">미지정</SelectItem>
-                          {[...new Set(taskList.map(t => t.project_name).filter(Boolean))].map(p => (
-                            <SelectItem key={p} value={p}>{p}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                    <Input
-                      placeholder="또는 새 프로젝트명 직접 입력"
-                      value={taskForm.project_name}
-                      onChange={e => setTaskForm(f => ({ ...f, project_name: e.target.value }))}
-                    />
-                  </div>
-                  <div className="space-y-2"><Label>업무 제목</Label><Input placeholder="업무 제목" value={taskForm.title} onChange={e => setTaskForm(f => ({ ...f, title: e.target.value }))} /></div>
-                  <div className="space-y-2"><Label>설명</Label><Textarea placeholder="업무 설명" value={taskForm.description} onChange={e => setTaskForm(f => ({ ...f, description: e.target.value }))} /></div>
-                  <div className="space-y-2">
-                    <Label>우선순위</Label>
-                    <Select value={taskForm.priority} onValueChange={v => setTaskForm(f => ({ ...f, priority: v }))}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="low">낮음</SelectItem><SelectItem value="medium">보통</SelectItem>
-                        <SelectItem value="high">높음</SelectItem><SelectItem value="urgent">긴급</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>카테고리 (선택)</Label>
-                    <Select value={taskForm.category_id || '__none__'} onValueChange={v => setTaskForm(f => ({ ...f, category_id: v === '__none__' ? '' : v }))}>
-                      <SelectTrigger><SelectValue placeholder="카테고리 선택 (행사 선택 시 행사 정보 입력 가능)" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">미분류</SelectItem>
-                        {categories.map(c => (
-                          <SelectItem key={c.id} value={c.id}>{c.icon ? `${c.icon} ` : ''}{c.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>담당자</Label>
-                    <Select value={taskForm.assignee_id} onValueChange={v => setTaskForm(f => ({ ...f, assignee_id: v }))}>
-                      <SelectTrigger><SelectValue placeholder="담당자 선택" /></SelectTrigger>
-                      <SelectContent>{profiles.map(p => <SelectItem key={p.id} value={p.id}>{p.name_kr}</SelectItem>)}</SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label>시작일{createMode === 'scheduled' && <span className="text-destructive ml-0.5">*</span>}</Label>
-                      <Input
-                        type="date"
-                        value={taskForm.start_date}
-                        onChange={e => setTaskForm(f => ({ ...f, start_date: e.target.value }))}
-                        min={createMode === 'scheduled' ? new Date(Date.now() + 86400000).toISOString().slice(0, 10) : undefined}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>마감 기일</Label>
-                      <Select value={taskForm.due_mode} onValueChange={(v) => setTaskForm(f => ({ ...f, due_mode: v as 'date' | 'ongoing', due_date: v === 'ongoing' ? '' : f.due_date }))}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="date">지정일</SelectItem>
-                          <SelectItem value="ongoing">상시 (완료 시 종결)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      {taskForm.due_mode === 'date' ? (
-                        <Input type="date" value={taskForm.due_date} onChange={e => setTaskForm(f => ({ ...f, due_date: e.target.value }))} />
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground">기한 없이 진행하고, 완료 단계로 옮길 때 종결됩니다.</p>
-                      )}
-                    </div>
-                  </div>
-                  {(() => {
-                    const promoCat = (categories as any[]).find((c: any) => c.system_slug === 'promotion');
-                    const showPromo = !!(promoCat && taskForm.category_id === promoCat.id);
-                    if (showPromo) {
-                      return (
-                        <PromotionSubForm
-                          value={promotionSubForm}
-                          onChange={setPromotionSubForm}
-                          profiles={profiles}
-                          defaultMdId={profile?.id}
-                        />
-                      );
-                    }
-                    return null;
-                  })()}
-                  <Button
-                    onClick={handleAddTask}
-                    disabled={submitting || !taskForm.title || (createMode === 'scheduled' && !taskForm.start_date)}
-                    className="w-full"
-                  >
-                    {submitting ? '등록 중...' : (createMode === 'scheduled' ? '예약 등록' : '등록')}
-                  </Button>
-                </div>
-              </Tabs>
-            </DialogContent>
-          </Dialog>
+          <div className="flex flex-wrap items-center gap-2">
+            <TaskExportDialog profiles={profiles} categories={categories} />
+            <TaskTemplateDialog profiles={profiles} categories={categories} onSuccess={data.reload} open={templateOpen} onOpenChange={setTemplateOpen} />
+            <DesignRequestDialog profiles={profiles} onSuccess={data.reload} />
+            <TaskCreateDialog
+              open={taskDialogOpen}
+              onOpenChange={setTaskDialogOpen}
+              tasks={tasks}
+              profiles={profiles}
+              categories={categories}
+              products={products}
+              onCreated={data.upsertLocal}
+              onOpenTemplates={() => { setTaskDialogOpen(false); setTemplateOpen(true); }}
+            />
           </div>
         }
       />
 
+      <TaskSummaryBar
+        scopeLabel={scope === 'team' ? '전체 팀' : '내 업무'}
+        counts={{
+          overdue: todayBuckets.overdue.length,
+          today: todayBuckets.today.length,
+          week: todayBuckets.week.length,
+          stale: todayBuckets.stale.length,
+        }}
+        onSelect={bucket => { setActiveTab('today'); setFocus({ bucket, at: Date.now() }); }}
+      />
+
+      <TaskFilters
+        filters={filters}
+        activeTasks={activeTasks}
+        categories={categories}
+        profiles={profiles}
+        isAdmin={isAdmin}
+        onManageCategories={() => setManageCategoriesOpen(true)}
+        showPanel={activeTab !== 'archive'}
+        searchPlaceholder={activeTab === 'archive' ? '완료 업무 제목·설명 검색' : undefined}
+      />
+
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full sm:w-auto overflow-x-auto justify-start">
-          <TabsTrigger value="board" className="gap-1.5 shrink-0"><FolderKanban className="h-3.5 w-3.5" />칸반</TabsTrigger>
-          <TabsTrigger value="list" className="gap-1.5 shrink-0"><LayoutList className="h-3.5 w-3.5" />리스트</TabsTrigger>
-          <TabsTrigger value="calendar" className="gap-1.5 shrink-0"><CalendarDays className="h-3.5 w-3.5" />캘린더</TabsTrigger>
-          <TabsTrigger value="gantt" className="gap-1.5 shrink-0"><GanttChartSquare className="h-3.5 w-3.5" />간트차트</TabsTrigger>
-        </TabsList>
+        <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+          <TabsList className="h-auto w-max justify-start">
+            {([
+              ['today', '오늘', Sun],
+              ['board', '보드', FolderKanban],
+              ['list', '리스트', LayoutList],
+              ['calendar', '캘린더', CalendarDays],
+              ['gantt', '간트', GanttChartSquare],
+              ['archive', '완료 보관함', Archive],
+            ] as const).map(([value, label, Icon]) => (
+              <TabsTrigger key={value} value={value} className="min-h-11 shrink-0 gap-1.5 px-2 text-xs md:min-h-9 md:px-3 md:text-sm">
+                <Icon className="hidden h-3.5 w-3.5 md:block" />{label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
 
-        <TabsContent value="board" className="mt-4 space-y-4">
-          {/* Unified filter helper */}
-          {(() => null)()}
-
-          {/* Category bar */}
-          {(() => {
-            const overdueCount = taskList.filter(t => {
-              const d = getDaysLeft(t.due_date);
-              return d !== null && d < 0 && t.status !== 'done';
-            }).length;
-            const weekDueCount = taskList.filter(t => {
-              const d = getDaysLeft(t.due_date);
-              return d !== null && d >= 0 && d <= 7 && t.status !== 'done';
-            }).length;
-            return (
-              <CategoryBar
-                categories={categories}
-                tasks={taskList}
-                selectedCategory={selectedCategory}
-                onSelect={setSelectedCategory}
-                isAdmin={isAdmin}
-                onManageClick={() => setManageCategoriesOpen(true)}
-                overdueCount={overdueCount}
-                weekDueCount={weekDueCount}
-                onQuickFilter={setQuickFilter}
-                activeQuickFilter={quickFilter}
-              />
-            );
-          })()}
-
-          {/* Search + toggles toolbar */}
-          <TaskFilterToolbar
-            search={search}
-            onSearchChange={setSearch}
-            toggles={toggles}
-            onToggleChange={handleToggleChange}
+        <TabsContent value="today" className="mt-4">
+          <TodayTab
+            buckets={todayBuckets}
+            profiles={profiles}
+            categories={categories}
+            isAdmin={isAdmin}
+            scope={scope}
+            onScopeChange={s => setParam('scope', s === 'team' ? 'team' : null)}
+            canEdit={canEditTask}
+            onOpen={openTask}
+            onStatusChange={(task, status) => data.changeStatus(task, status)}
+            onDueChange={handleDueChange}
+            focus={focus}
           />
-
-          {/* Status Summary Dashboard */}
-          {(() => {
-            const filtered = taskList.filter(t => {
-              // Category
-              if (selectedCategory !== 'all') {
-                if (selectedCategory === '__none__') { if (t.category_id) return false; }
-                else if (t.category_id !== selectedCategory) return false;
-              }
-              // Project
-              if (selectedProject !== 'all') {
-                if (selectedProject === '__none__') { if (t.project_name) return false; }
-                else if (t.project_name !== selectedProject) return false;
-              }
-              // Assignee
-              if (selectedAssignee !== 'all') {
-                if (selectedAssignee === '__unassigned__') { if (t.assignee_id) return false; }
-                else if (t.assignee_id !== selectedAssignee) return false;
-              }
-              // Date range
-              if (dateFrom || dateTo) {
-                const d = t[dateField];
-                if (!d) return false;
-                if (dateFrom && d < dateFrom) return false;
-                if (dateTo && d > dateTo) return false;
-              }
-              // Search (debounced)
-              if (debouncedSearch) {
-                const hay = [
-                  t.title, t.description, t.project_name,
-                  ...(Array.isArray(t.tags) ? t.tags : []),
-                ].filter(Boolean).join(' ').toLowerCase();
-                if (!hay.includes(debouncedSearch)) return false;
-              }
-              // Toggles
-              if (toggles.hideDone && t.status === 'done') return false;
-              if (toggles.myOnly && profile && t.assignee_id !== profile.id) return false;
-              if (toggles.overdueOnly) {
-                const d = getDaysLeft(t.due_date);
-                if (!(d !== null && d < 0 && t.status !== 'done')) return false;
-              }
-              // Quick filters from CategoryBar
-              if (quickFilter === 'overdue') {
-                const d = getDaysLeft(t.due_date);
-                if (!(d !== null && d < 0 && t.status !== 'done')) return false;
-              }
-              if (quickFilter === 'week') {
-                const d = getDaysLeft(t.due_date);
-                if (!(d !== null && d >= 0 && d <= 7 && t.status !== 'done')) return false;
-              }
-              return true;
-            });
-            const total = filtered.length;
-            const counts: Record<string, number> = { todo: 0, 'in-progress': 0, review: 0, done: 0, scheduled: 0 };
-            filtered.forEach(t => { counts[t.status] = (counts[t.status] || 0) + 1; });
-            const urgentCount = filtered.filter(t => t.priority === 'urgent' || t.priority === 'high').length;
-            const overdueCount = filtered.filter(t => {
-              const d = getDaysLeft(t.due_date);
-              return d !== null && d < 0 && t.status !== 'done';
-            }).length;
-            const donePercent = total > 0 ? Math.round((counts.done / total) * 100) : 0;
-
-            return (
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-                <div className="col-span-2 sm:col-span-4 lg:col-span-2 bg-card border rounded-xl p-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">전체 진행률</span>
-                    <span className="text-lg font-bold text-primary">{donePercent}%</span>
-                  </div>
-                  <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
-                    <div className="h-full rounded-full bg-gradient-to-r from-primary to-primary/70 transition-all duration-500" style={{ width: `${donePercent}%` }} />
-                  </div>
-                  <div className="flex items-center gap-3 mt-2.5">
-                    {[
-                      { key: 'todo', label: '대기', color: 'bg-slate-400' },
-                      { key: 'in-progress', label: '진행', color: 'bg-blue-500' },
-                      { key: 'review', label: '검토', color: 'bg-amber-500' },
-                      { key: 'done', label: '완료', color: 'bg-emerald-500' },
-                      { key: 'scheduled', label: '예약', color: 'bg-purple-500' },
-                    ].map(s => (
-                      <div key={s.key} className="flex items-center gap-1">
-                        <span className={`h-2 w-2 rounded-full ${s.color}`} />
-                        <span className="text-[10px] text-muted-foreground">{s.label}</span>
-                        <span className="text-[10px] font-bold text-foreground">{counts[s.key]}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                {urgentCount > 0 && (
-                  <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-3 flex flex-col justify-center">
-                    <div className="flex items-center gap-1.5">
-                      <AlertTriangle className="h-4 w-4 text-destructive" />
-                      <span className="text-xs font-semibold text-destructive">긴급/높음</span>
-                    </div>
-                    <span className="text-2xl font-bold text-destructive mt-1">{urgentCount}</span>
-                  </div>
-                )}
-                {overdueCount > 0 && (
-                  <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-3 flex flex-col justify-center">
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className="h-4 w-4 text-destructive" />
-                      <span className="text-xs font-semibold text-destructive">기한 초과</span>
-                    </div>
-                    <span className="text-2xl font-bold text-destructive mt-1">{overdueCount}</span>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* Project filter */}
-
-          {/* Assignee filter */}
-          {(() => {
-            const assigneeIds = [...new Set(taskList.map(t => t.assignee_id).filter(Boolean))]
-              .filter(id => !profiles.find(p => p.id === id)?.deleted_at) as string[];
-            const hasUnassigned = taskList.some(t => !t.assignee_id);
-            return assigneeIds.length > 0 ? (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                <Avatar className="h-4 w-4 shrink-0">
-                  <AvatarFallback className="text-[8px] bg-muted">All</AvatarFallback>
-                </Avatar>
-                <button
-                  onClick={() => setSelectedAssignee('all')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap ${selectedAssignee === 'all' ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary/50'}`}
-                >
-                  전체 담당자
-                </button>
-                {assigneeIds.map(id => {
-                  const p = profiles.find(prof => prof.id === id);
-                  return (
-                    <button
-                      key={id}
-                      onClick={() => setSelectedAssignee(id)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap ${selectedAssignee === id ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary/50'}`}
-                    >
-                      <Avatar className="h-4 w-4">
-                        <AvatarFallback className="text-[8px]" style={{ backgroundColor: p?.avatar ? 'transparent' : undefined }}>{p?.name_kr?.[0] || '?'}</AvatarFallback>
-                      </Avatar>
-                      {p?.name_kr || 'Unknown'}
-                    </button>
-                  );
-                })}
-                {hasUnassigned && (
-                  <button
-                    onClick={() => setSelectedAssignee('__unassigned__')}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap ${selectedAssignee === '__unassigned__' ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:border-primary/50'}`}
-                  >
-                    미배정 ({taskList.filter(t => !t.assignee_id).length})
-                  </button>
-                )}
-              </div>
-            ) : null;
-          })()}
-
-          {/* Date range filter */}
-          <div className="flex flex-wrap items-center gap-2 pb-1">
-            <Calendar className="h-4 w-4 text-muted-foreground shrink-0" />
-            <Select value={dateField} onValueChange={(v) => setDateField(v as 'due_date' | 'start_date')}>
-              <SelectTrigger className="h-8 w-auto min-w-[110px] text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="due_date">마감일 기준</SelectItem>
-                <SelectItem value="start_date">시작일 기준</SelectItem>
-              </SelectContent>
-            </Select>
-            <Input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="h-8 w-auto text-xs"
-            />
-            <span className="text-xs text-muted-foreground">~</span>
-            <Input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="h-8 w-auto text-xs"
-            />
-            {(dateFrom || dateTo) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 px-2 text-xs"
-                onClick={() => { setDateFrom(''); setDateTo(''); }}
-              >
-                초기화
-              </Button>
-            )}
-            <div className="ml-auto flex items-center gap-1">
-              {[
-                { label: '오늘', days: 0 },
-                { label: '7일', days: 7 },
-                { label: '30일', days: 30 },
-              ].map(({ label, days }) => (
-                <Button
-                  key={label}
-                  variant="outline"
-                  size="sm"
-                  className="h-8 px-2 text-xs"
-                  onClick={() => {
-                    const today = new Date();
-                    const end = new Date();
-                    end.setDate(today.getDate() + days);
-                    const fmt = (d: Date) => d.toISOString().slice(0, 10);
-                    setDateFrom(fmt(today));
-                    setDateTo(fmt(end));
-                  }}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          <DragDropContext onDragEnd={handleDragEnd}>
-            <div className="overflow-x-auto pb-4 -mx-4 px-4 md:mx-0 md:px-0 snap-x snap-mandatory md:snap-none">
-              <div className="flex gap-3 min-w-max">
-                {columnsConfig.map(col => {
-                  const columnColors: Record<string, { header: string; dot: string; dropzone: string }> = {
-                    'todo': { header: 'bg-slate-100 dark:bg-slate-800/50', dot: 'bg-slate-400', dropzone: 'bg-slate-50/50 dark:bg-slate-900/20' },
-                    'in-progress': { header: 'bg-blue-50 dark:bg-blue-900/20', dot: 'bg-blue-500', dropzone: 'bg-blue-50/30 dark:bg-blue-900/10' },
-                    'review': { header: 'bg-amber-50 dark:bg-amber-900/20', dot: 'bg-amber-500', dropzone: 'bg-amber-50/30 dark:bg-amber-900/10' },
-                    'done': { header: 'bg-emerald-50 dark:bg-emerald-900/20', dot: 'bg-emerald-500', dropzone: 'bg-emerald-50/30 dark:bg-emerald-900/10' },
-                    'scheduled': { header: 'bg-purple-50 dark:bg-purple-900/20', dot: 'bg-purple-500', dropzone: 'bg-purple-50/30 dark:bg-purple-900/10' },
-                  };
-                  const colors = columnColors[col.status];
-                  const filteredTasks = taskList.filter(t => {
-                    // Category
-                    if (selectedCategory !== 'all') {
-                      if (selectedCategory === '__none__') { if (t.category_id) return false; }
-                      else if (t.category_id !== selectedCategory) return false;
-                    }
-                    if (selectedProject !== 'all') {
-                      if (selectedProject === '__none__') { if (t.project_name) return false; }
-                      else if (t.project_name !== selectedProject) return false;
-                    }
-                    if (selectedAssignee !== 'all') {
-                      if (selectedAssignee === '__unassigned__') { if (t.assignee_id) return false; }
-                      else if (t.assignee_id !== selectedAssignee) return false;
-                    }
-                    if (dateFrom || dateTo) {
-                      const d = t[dateField];
-                      if (!d) return false;
-                      if (dateFrom && d < dateFrom) return false;
-                      if (dateTo && d > dateTo) return false;
-                    }
-                    if (debouncedSearch) {
-                      const hay = [
-                        t.title, t.description, t.project_name,
-                        ...(Array.isArray(t.tags) ? t.tags : []),
-                      ].filter(Boolean).join(' ').toLowerCase();
-                      if (!hay.includes(debouncedSearch)) return false;
-                    }
-                    // '완료' 컬럼에서는 완료 업무를 숨기지 않는다 (완료로 옮긴 카드가 사라지는 문제 방지)
-                    if (toggles.hideDone && col.status !== 'done' && t.status === 'done') return false;
-                    if (toggles.myOnly && profile && t.assignee_id !== profile.id) return false;
-                    if (toggles.overdueOnly) {
-                      const d = getDaysLeft(t.due_date);
-                      if (!(d !== null && d < 0 && t.status !== 'done')) return false;
-                    }
-                    if (quickFilter === 'overdue') {
-                      const d = getDaysLeft(t.due_date);
-                      if (!(d !== null && d < 0 && t.status !== 'done')) return false;
-                    }
-                    if (quickFilter === 'week') {
-                      const d = getDaysLeft(t.due_date);
-                      if (!(d !== null && d >= 0 && d <= 7 && t.status !== 'done')) return false;
-                    }
-                    return true;
-                  });
-                  const colTasks = filteredTasks.filter(t => t.status === col.status);
-                  return (
-                    <div key={col.status} className="w-[86vw] max-w-[320px] md:w-[280px] shrink-0 snap-start">
-                      <div className={`flex items-center justify-between mb-2 px-3 py-2 rounded-lg ${colors.header}`}>
-                        <div className="flex items-center gap-2">
-                          <span className={`h-2.5 w-2.5 rounded-full ${colors.dot}`} />
-                          <h3 className="text-sm font-bold">{col.label}</h3>
-                        </div>
-                        <span className="text-xs font-bold bg-background/80 text-foreground px-2 py-0.5 rounded-full shadow-sm">{colTasks.length}</span>
-                      </div>
-                      <Droppable droppableId={col.status}>
-                        {(provided, snapshot) => (
-                          <div ref={provided.innerRef} {...provided.droppableProps} className={`space-y-2 min-h-[120px] rounded-lg p-1.5 border border-dashed transition-colors ${snapshot.isDraggingOver ? 'border-primary/40 bg-primary/5' : `border-transparent ${colors.dropzone}`}`}>
-                            {colTasks.map((task, index) => {
-                              const assignee = getProfile(task.assignee_id);
-                              const isDesign = task.is_design_request;
-                              const daysLeft = getDaysLeft(task.due_date);
-                              const isOverdue = daysLeft !== null && daysLeft < 0 && task.status !== 'done';
-                              const cat = categories.find(c => c.id === task.category_id);
-                              return (
-                                <Draggable key={task.id} draggableId={task.id} index={index}>
-                                  {(provided, snapshot) => (
-                                    <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps}>
-                                      <TaskBoardCard
-                                        task={task}
-                                        assignee={assignee}
-                                        category={cat}
-                                        toggles={toggles}
-                                        selectedProject={selectedProject}
-                                        onClick={() => task.is_design_request ? setSelectedDesignTask(task) : openEditDialog(task)}
-                                        onEdit={openEditDialog}
-                                        onDelete={handleDeleteTask}
-                                        onQuickStatusChange={handleQuickStatusChange}
-                                        getDaysLeft={getDaysLeft}
-                                        isOngoingTask={isOngoingTask}
-                                        ONGOING_TAG={ONGOING_TAG}
-                                        statusOrder={statusOrder}
-                                        statusLabels={statusLabels}
-                                        canEdit={canEditTask(task)}
-                                      />
-                                    </div>
-                                  )}
-                                </Draggable>
-                              );
-                            })}
-                            {colTasks.length === 0 && (
-                              <div className="flex items-center justify-center py-8 text-xs text-muted-foreground/60">
-                                업무 없음
-                              </div>
-                            )}
-                            {provided.placeholder}
-                          </div>
-                        )}
-                      </Droppable>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </DragDropContext>
         </TabsContent>
 
-        <TabsContent value="list" className="mt-4">
-          <TaskListView
-            tasks={taskList}
+        <TabsContent value="board" className="mt-4">
+          <BoardTab
+            tasks={filteredBoardTasks}
             profiles={profiles}
-            selectedProject={selectedProject}
-            selectedCategory={selectedCategory}
-            onTaskClick={(task) => task.is_design_request ? setSelectedDesignTask(task) : setSelectedTask(task)}
+            categories={categories}
+            toggles={filters.toggles}
+            doneTotal={data.doneTotal}
+            canEdit={canEditTask}
+            onOpen={openTask}
+            onEdit={(task, e) => { e?.stopPropagation(); setEditingTask(task); }}
+            onDelete={handleDelete}
+            onMove={(task, status: TaskStatus) => data.updateTask(task, { status })}
+            onQuickStatus={(task, status: TaskStatus) => data.changeStatus(task, status)}
+            onOpenArchive={() => setActiveTab('archive')}
+          />
+        </TabsContent>
+
+        <TabsContent value="list" className="mt-4 space-y-2">
+          <p className="text-xs text-muted-foreground">
+            미완료 업무 전체와 최근 {RECENT_DONE_DAYS}일 완료 업무를 표시합니다.{' '}
+            <button type="button" className="underline underline-offset-4 hover:text-foreground" onClick={() => setActiveTab('archive')}>
+              이전 완료 업무는 보관함에서 보기
+            </button>
+          </p>
+          <TaskListView
+            tasks={filters.toggles.hideDone ? filteredBoardTasks.filter(t => t.status !== 'done') : filteredBoardTasks}
+            profiles={profiles}
+            selectedProject="all"
+            selectedCategory="all"
+            onTaskClick={openDetail}
           />
         </TabsContent>
 
         <TabsContent value="calendar" className="mt-4">
-          <TaskCalendarView
-            tasks={taskList}
-            selectedProject={selectedProject}
-            selectedCategory={selectedCategory}
-            onTaskClick={(task) => task.is_design_request ? setSelectedDesignTask(task) : setSelectedTask(task)}
-          />
+          {activeTab === 'calendar' && <CalendarTab liveTasks={tasks} matches={filters.matches} onTaskClick={openDetail} />}
         </TabsContent>
 
         <TabsContent value="gantt" className="mt-4">
-          <GanttChart
-            tasks={taskList}
-            profiles={profiles}
-            categories={categories}
-            selectedProject={selectedProject}
-            selectedCategory={selectedCategory}
-            onTaskClick={(task) => task.is_design_request ? setSelectedDesignTask(task) : setSelectedTask(task)}
-          />
+          {activeTab === 'gantt' && (
+            <GanttTab liveTasks={tasks} matches={filters.matches} onTaskClick={openDetail} profiles={profiles} categories={categories} />
+          )}
         </TabsContent>
 
+        <TabsContent value="archive" className="mt-4">
+          {activeTab === 'archive' && (
+            <ArchiveTab
+              profiles={profiles}
+              categories={categories}
+              search={filters.debouncedSearch}
+              assignee={filters.assignee}
+              onAssigneeChange={filters.setAssignee}
+              category={filters.category}
+              onCategoryChange={filters.setCategory}
+              month={archiveMonth}
+              onMonthChange={v => setParam('month', v || null)}
+              onOpen={openTask}
+            />
+          )}
+        </TabsContent>
       </Tabs>
 
-      {/* Design request detail modal */}
       {selectedDesignTask && (
         <DesignRequestDetail
           task={selectedDesignTask}
-          assignee={getProfile(selectedDesignTask.assignee_id)}
+          assignee={profiles.find(p => p.id === selectedDesignTask.assignee_id)}
           open={!!selectedDesignTask}
-          onOpenChange={(open) => !open && setSelectedDesignTask(null)}
+          onOpenChange={open => !open && setSelectedDesignTask(null)}
         />
       )}
 
-      {/* Task detail modal with comments, links, history */}
       <TaskDetailDialog
         task={selectedTask}
         profiles={profiles}
-        allTasks={taskList}
+        allTasks={tasks}
         open={!!selectedTask}
-        onOpenChange={(open) => !open && setSelectedTask(null)}
-        onUpdate={fetchData}
+        onOpenChange={open => !open && setSelectedTask(null)}
+        onUpdate={data.reload}
       />
 
-      {/* Edit task dialog */}
-      <Dialog open={!!editingTask} onOpenChange={(open) => !open && setEditingTask(null)}>
-        <DialogContent>
-          {(() => {
-            const canEdit = canEditTask(editingTask);
-            return (
-          <>
-          <DialogHeader>
-            <DialogTitle>{canEdit ? '업무 수정' : '업무 상세'}</DialogTitle>
-          </DialogHeader>
-          <fieldset disabled={!canEdit} className="space-y-4 mt-2 disabled:opacity-90">
-            <div className="space-y-2">
-              <Label>프로젝트 (선택)</Label>
-              {[...new Set(taskList.map(t => t.project_name).filter(Boolean))].length > 0 && (
-                <Select
-                  value={editForm.project_name || '__none__'}
-                  onValueChange={v => setEditForm(f => ({ ...f, project_name: v === '__none__' ? '' : v }))}
-                  disabled={!canEdit}
-                >
-                  <SelectTrigger><SelectValue placeholder="기존 프로젝트에서 선택" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">미지정</SelectItem>
-                    {[...new Set(taskList.map(t => t.project_name).filter(Boolean))].map(p => (
-                      <SelectItem key={p as string} value={p as string}>{p as string}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <Input
-                placeholder="또는 새 프로젝트명 직접 입력"
-                value={editForm.project_name}
-                onChange={e => setEditForm(f => ({ ...f, project_name: e.target.value }))}
-                readOnly={!canEdit}
-              />
-            </div>
-            <div className="space-y-2"><Label>업무 제목</Label><Input value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} readOnly={!canEdit} /></div>
-            <div className="space-y-2"><Label>설명</Label><Textarea value={editForm.description} onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))} readOnly={!canEdit} /></div>
-            <div className="space-y-2">
-              <Label>우선순위</Label>
-              <Select value={editForm.priority} onValueChange={v => setEditForm(f => ({ ...f, priority: v }))} disabled={!canEdit}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="low">낮음</SelectItem><SelectItem value="medium">보통</SelectItem>
-                  <SelectItem value="high">높음</SelectItem><SelectItem value="urgent">긴급</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>카테고리</Label>
-              <Select value={editForm.category_id || '__none__'} onValueChange={v => setEditForm(f => ({ ...f, category_id: v === '__none__' ? '' : v }))} disabled={!canEdit}>
-                <SelectTrigger><SelectValue placeholder="카테고리 선택" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">미분류</SelectItem>
-                  {categories.map(c => (
-                    <SelectItem key={c.id} value={c.id}>{c.icon ? `${c.icon} ` : ''}{c.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>담당자</Label>
-              <Select value={editForm.assignee_id} onValueChange={v => setEditForm(f => ({ ...f, assignee_id: v }))} disabled={!canEdit}>
-                <SelectTrigger><SelectValue placeholder="담당자 선택" /></SelectTrigger>
-                <SelectContent>{profiles.map(p => <SelectItem key={p.id} value={p.id}>{p.name_kr}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2"><Label>시작일</Label><Input type="date" value={editForm.start_date} onChange={e => setEditForm(f => ({ ...f, start_date: e.target.value }))} readOnly={!canEdit} /></div>
-              <div className="space-y-2">
-                <Label>마감 기일</Label>
-                <Select value={editForm.due_mode} onValueChange={(v) => setEditForm(f => ({ ...f, due_mode: v as 'date' | 'ongoing', due_date: v === 'ongoing' ? '' : f.due_date }))} disabled={!canEdit}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="date">지정일</SelectItem>
-                    <SelectItem value="ongoing">상시 (완료 시 종결)</SelectItem>
-                  </SelectContent>
-                </Select>
-                {editForm.due_mode === 'date' ? (
-                  <Input type="date" value={editForm.due_date} onChange={e => setEditForm(f => ({ ...f, due_date: e.target.value }))} readOnly={!canEdit} />
-                ) : (
-                  <p className="text-[11px] text-muted-foreground">기한 없이 진행하고, 완료 단계로 옮길 때 종결됩니다.</p>
-                )}
-              </div>
-            </div>
-          </fieldset>
-          <div className="flex items-center gap-2 mt-2">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onClick={() => { const t = editingTask; setEditingTask(null); setSelectedTask(t); }}
-            >
-              댓글·연결·히스토리 보기
-            </Button>
-            {canEdit && (
-              <Button onClick={handleEditTask} disabled={!editForm.title} className="flex-1">수정 완료</Button>
-            )}
-          </div>
-          {!canEdit && (
-            <p className="text-[11px] text-muted-foreground text-center mt-1">본인 담당 업무 또는 관리자만 수정·삭제할 수 있습니다.</p>
-          )}
-          </>
-            );
-          })()}
-        </DialogContent>
-      </Dialog>
+      <TaskEditDialog
+        task={editingTask}
+        canEdit={canEditTask(editingTask)}
+        tasks={tasks}
+        profiles={profiles}
+        categories={categories}
+        onClose={() => setEditingTask(null)}
+        onSaved={row => { data.upsertLocal(row); data.refreshServerViews(); }}
+        onShowDetail={setSelectedTask}
+      />
 
       <CategoryManageDialog
         open={manageCategoriesOpen}
         onOpenChange={setManageCategoriesOpen}
         categories={categories}
-        onChange={fetchData}
+        onChange={data.reloadMeta}
       />
-
     </div>
   );
 }

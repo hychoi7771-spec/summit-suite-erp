@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useCallback } from 'react';
+import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronDown, FolderOpen, AlertTriangle, Calendar } from 'lucide-react';
@@ -24,6 +24,8 @@ interface GanttChartProps {
   selectedProject: string;
   selectedCategory?: string;
   onTaskClick?: (task: any) => void;
+  /** 화면에 보이는 기간이 바뀔 때 알린다 */
+  onRangeChange?: (start: Date, end: Date) => void;
 }
 
 const statusColors: Record<string, string> = {
@@ -71,7 +73,7 @@ const ROW_HEIGHT = 38;
 const GROUP_HEADER_HEIGHT = 36;
 const LEFT_PANEL_WIDTH = 540;
 
-export default function GanttChart({ tasks, profiles, categories = [], selectedProject, selectedCategory = 'all', onTaskClick }: GanttChartProps) {
+export default function GanttChart({ tasks, profiles, categories = [], selectedProject, selectedCategory = 'all', onTaskClick, onRangeChange }: GanttChartProps) {
   const [viewStart, setViewStart] = useState(() => startOfWeek(subDays(new Date(), 3), { weekStartsOn: 1 }));
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -79,6 +81,11 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
 
   const viewDays = 42;
   const viewEnd = addDays(viewStart, viewDays - 1);
+
+  useEffect(() => {
+    onRangeChange?.(viewStart, addDays(viewStart, viewDays - 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewStart]);
 
   const days = useMemo(() =>
     eachDayOfInterval({ start: viewStart, end: viewEnd }),
@@ -219,16 +226,6 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
         {/* Summary Bar */}
         <div className="px-4 py-3 border-b bg-muted/20">
           <div className="flex items-center gap-6 flex-wrap">
-            {/* Progress */}
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-semibold text-muted-foreground">진행률</span>
-              <div className="flex items-center gap-2">
-                <div className="w-24 h-2 bg-muted rounded-full overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-primary to-primary/70 rounded-full transition-all" style={{ width: `${stats.donePercent}%` }} />
-                </div>
-                <span className="text-xs font-bold text-primary">{stats.donePercent}%</span>
-              </div>
-            </div>
             {/* Status counts */}
             <div className="flex items-center gap-3">
               {[
@@ -251,7 +248,7 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
                 <span className="text-xs font-bold">기한초과 {stats.overdue}</span>
               </div>
             )}
-            <span className="text-[10px] text-muted-foreground ml-auto">총 {stats.total}건</span>
+            <span className="text-[10px] text-muted-foreground ml-auto">표시 중 {stats.total}건</span>
           </div>
         </div>
 

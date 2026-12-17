@@ -56,6 +56,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useAuth } from '@/contexts/AuthContext';
 import logo from '@/assets/logo.jpg';
 import { NavGlyph } from '@/components/shared/NavGlyph';
+import { isNavEnabled } from '@/config/navigation';
 
 type NavItem = { title: string; url: string; icon: any; managerOnly?: boolean; ceoOnly?: boolean; managingDirectorOnly?: boolean; accent?: boolean };
 
@@ -144,7 +145,7 @@ export function AppSidebar() {
 
   const renderNavItems = (items: NavItem[]) => (
     <SidebarMenu className="gap-0.5">
-      {items.map((item) => {
+      {items.filter((item) => isNavEnabled(item.url)).map((item) => {
         const active = isItemActive(item.url);
         return (
           <SidebarMenuItem key={item.title}>

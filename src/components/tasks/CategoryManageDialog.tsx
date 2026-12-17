@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Plus, Trash2, GripVertical } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import type { TaskCategory } from './CategoryBar';
+import type { TaskCategory } from './types';
 
 interface Props {
   open: boolean;

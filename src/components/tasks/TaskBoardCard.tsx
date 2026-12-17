@@ -2,7 +2,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Pencil, Trash2, ChevronLeft, ChevronRight, Calendar, Palette, FolderKanban, FileText } from 'lucide-react';
-import type { TaskCategory } from './CategoryBar';
+import type { TaskCategory } from './types';
 
 interface TaskBoardCardProps {
   task: any;

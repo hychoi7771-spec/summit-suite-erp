@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -32,6 +32,8 @@ interface Props {
   selectedProject: string;
   selectedCategory: string;
   onTaskClick: (task: Task) => void;
+  /** 화면에 보이는 달력 범위(첫 칸~마지막 칸)가 바뀔 때 알린다 */
+  onRangeChange?: (start: Date, end: Date) => void;
 }
 
 const statusDot: Record<string, string> = {
@@ -42,7 +44,7 @@ const statusDot: Record<string, string> = {
   scheduled: 'bg-violet-500',
 };
 
-export default function TaskCalendarView({ tasks, selectedProject, selectedCategory, onTaskClick }: Props) {
+export default function TaskCalendarView({ tasks, selectedProject, selectedCategory, onTaskClick, onRangeChange }: Props) {
   const [cursor, setCursor] = useState(new Date());
 
   const filtered = useMemo(
@@ -65,6 +67,11 @@ export default function TaskCalendarView({ tasks, selectedProject, selectedCateg
     for (let d = start; d <= end; d = new Date(d.getTime() + 86400000)) arr.push(d);
     return arr;
   }, [cursor]);
+
+  useEffect(() => {
+    if (days.length > 0) onRangeChange?.(days[0], days[days.length - 1]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days]);
 
   const tasksByDate = useMemo(() => {
     const map = new Map<string, Task[]>();

@@ -21,6 +21,9 @@ interface Props {
   profiles: any[];
   categories: any[];
   onSuccess?: () => void;
+  /** 바깥에서 여닫을 때 사용(없으면 버튼으로만 연다) */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const emptyForm = {
@@ -38,10 +41,12 @@ const emptyForm = {
   is_active: true,
 };
 
-export default function TaskTemplateDialog({ profiles, categories, onSuccess }: Props) {
+export default function TaskTemplateDialog({ profiles, categories, onSuccess, open: openProp, onOpenChange }: Props) {
   const { profile } = useAuth();
   const { toast } = useToast();
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const open = openProp ?? innerOpen;
+  const setOpen = (v: boolean) => { setInnerOpen(v); onOpenChange?.(v); };
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
