@@ -28,7 +28,7 @@ import { Constants } from '@/integrations/supabase/types';
 import { notifyAdmins, notifyUser } from '@/lib/notifications';
 import ExpenseExportDialog from '@/components/expenses/ExpenseExportDialog';
 import { ExpenseVisibilityControl, expenseVisibilityPayload, type ExpenseVisibility } from '@/components/expenses/ExpenseVisibilityControl';
-import { canManageExpenses, canEditExpense } from '@/lib/expensePermissions';
+import { canManageExpenses, canEditExpense, canConfirmTaxInvoice } from '@/lib/expensePermissions';
 import { expenseVoucherPosition } from '@/lib/expenseVoucherPosition';
 import { ACCOUNT_SUBJECTS } from '@/lib/accountSubjects';
 import { fileToScanPayloads } from '@/lib/pdfScan';
@@ -335,7 +335,7 @@ export default function Expenses() {
   const isAdmin = canManageExpenses(userRole);
 
   const confirmTaxInvoice = async () => {
-    if (!isAdmin || !selectedExpense?.vat_invoice || selectedExpense.tax_invoice_status !== 'requested' || confirmingInvoice) return;
+    if (!selectedExpense || !canConfirmTaxInvoice(userRole, selectedExpense.submitted_by, profile?.id) || !selectedExpense.vat_invoice || selectedExpense.tax_invoice_status !== 'requested' || confirmingInvoice) return;
     setConfirmingInvoice(true);
     try {
       const { data, error } = await supabase.from('expenses')
@@ -347,7 +347,7 @@ export default function Expenses() {
         return;
       }
       selectExpense(data);
-      await notifyUser(data.submitted_by, '세금계산서 발행완료', `${data.title || '경비'} · ${formatKRW(data.amount)} 세금계산서 발행을 확인했습니다.`, 'expense', data.id);
+      if (data.submitted_by !== profile?.id) await notifyUser(data.submitted_by, '세금계산서 발행완료', `${data.title || '경비'} · ${formatKRW(data.amount)} 세금계산서 발행을 확인했습니다.`, 'expense', data.id);
       toast({ title: '세금계산서 발행을 확인했습니다' });
       await fetchData();
     } finally {
@@ -761,7 +761,7 @@ export default function Expenses() {
                 {selectedExpense.vat_invoice && selectedExpense.tax_invoice_status === 'requested' && (
                   <div className="space-y-2 border-t pt-3">
                     <p className="text-xs text-warning">발행요청 상태에서도 승인할 수 있습니다. 입금 전 세금계산서 발행 확인이 필요합니다.</p>
-                    {canApprove && <Button variant="outline" size="sm" disabled={confirmingInvoice} onClick={confirmTaxInvoice}><CheckCircle className="mr-1 h-4 w-4" />{confirmingInvoice ? '확인 중...' : '세금계산서 발행 확인'}</Button>}
+                    {canConfirmTaxInvoice(userRole, selectedExpense.submitted_by, profile?.id) && <Button variant="outline" size="sm" disabled={confirmingInvoice} onClick={confirmTaxInvoice}><CheckCircle className="mr-1 h-4 w-4" />{confirmingInvoice ? '확인 중...' : '세금계산서 발행 확인'}</Button>}
                   </div>
                 )}
                 {(canApprove || selectedExpense.submitted_by === profile?.id) ? (

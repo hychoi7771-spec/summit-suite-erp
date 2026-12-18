@@ -1,6 +1,6 @@
 # Architecture rules
 
-- VAT settlement amounts are calculated separately from supply-only voucher items in a shared helper; exports use stored tax amounts for opted-in expenses, and database triggers reserve invoice confirmation for expense administrators.
+- VAT settlement amounts are calculated separately from supply-only voucher items in a shared helper; exports use stored tax amounts for opted-in expenses, and database triggers reserve invoice confirmation for expense administrators and the expense's own submitter.
 
 - Expense PDF previews render authorized signed-file bytes locally with PDF.js, preserving receipt access rules and avoiding browser PDF-plugin dependence.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { expenseSettlementAmounts, expenseTaxInvoicePayload, expenseExportAmounts } from '@/lib/expenseTaxInvoice';
-import { canManageExpenses } from '@/lib/expensePermissions';
+import { canConfirmTaxInvoice } from '@/lib/expensePermissions';
 
 describe('업체 실비 정산', () => {
   it('공급가액에 부가세 10%를 더한다', () => {
@@ -27,9 +27,11 @@ describe('업체 실비 정산', () => {
     expect(expenseExportAmounts({ amount: 11000 }, 'included')).toEqual({ supply: 10000, vat: 1000, amount: 11000 });
     expect(expenseExportAmounts({ amount: 11000 }, 'none')).toEqual({ supply: 11000, vat: 0, amount: 11000 });
   });
-  it('발행 확인은 대표와 총괄이사에게만 표시한다', () => {
-    expect(canManageExpenses('ceo')).toBe(true);
-    expect(canManageExpenses('general_director')).toBe(true);
-    for (const role of ['staff', 'md', 'designer', 'managing_director', 'deputy_gm', null]) expect(canManageExpenses(role)).toBe(false);
+  it('발행 확인은 관리자와 해당 지출을 올린 담당자에게만 표시한다', () => {
+    expect(canConfirmTaxInvoice('ceo', 'a', 'x')).toBe(true);
+    expect(canConfirmTaxInvoice('general_director', 'a', 'x')).toBe(true);
+    expect(canConfirmTaxInvoice('staff', 'a', 'a')).toBe(true);
+    for (const role of ['staff', 'md', 'designer', 'managing_director', 'deputy_gm', null]) expect(canConfirmTaxInvoice(role, 'a', 'b')).toBe(false);
+    expect(canConfirmTaxInvoice('staff', null, undefined)).toBe(false);
   });
 });
