@@ -23,9 +23,7 @@ import TodayTab from '@/components/tasks/TodayTab';
 import BoardTab from '@/components/tasks/BoardTab';
 import ArchiveTab from '@/components/tasks/ArchiveTab';
 import { CalendarTab, GanttTab } from '@/components/tasks/PeriodTabs';
-
-const TABS = ['today', 'board', 'list', 'calendar', 'gantt', 'archive'] as const;
-type TabKey = typeof TABS[number];
+import { resolveTaskTab } from '@/lib/taskTabs';
 
 export default function Tasks() {
   const { profile, userRole } = useAuth();
@@ -36,8 +34,7 @@ export default function Tasks() {
   const { searchParams, setParam } = filters;
 
   // 탭은 주소에 둔다. ?assignee= 링크로 들어오면 기존처럼 보드를 먼저 보여준다.
-  const tabParam = searchParams.get('tab') as TabKey | null;
-  const activeTab: TabKey = tabParam && TABS.includes(tabParam) ? tabParam : (searchParams.get('assignee') ? 'board' : 'today');
+  const activeTab = resolveTaskTab(searchParams);
   const setActiveTab = (t: string) => setParam('tab', t);
   const scope: 'mine' | 'team' = isAdmin && searchParams.get('scope') === 'team' ? 'team' : 'mine';
   const archiveMonth = searchParams.get('month') || '';

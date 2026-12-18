@@ -25,7 +25,7 @@ interface Props {
 
 const chipClass = (active: boolean) => cn(
   'inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors md:min-h-8',
-  active ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card text-muted-foreground hover:border-primary/50',
+  active ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:border-primary/50',
 );
 
 export default function TaskFilters({
@@ -93,11 +93,16 @@ export default function TaskFilters({
               key={chip.key}
               type="button"
               onClick={chip.onRemove}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 text-xs font-medium text-foreground md:min-h-8"
+              className={cn(
+                'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold md:min-h-10',
+                chip.key === 'category'
+                  ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
+                  : 'border-primary/40 bg-primary/10 text-foreground',
+              )}
               aria-label={`${chip.label} 필터 해제`}
             >
               {chip.label}
-              <X className="h-3.5 w-3.5 text-muted-foreground" />
+              <X className="h-3.5 w-3.5 opacity-70" />
             </Button>
           ))}
           <Button variant="ghost" type="button" onClick={f.clearAll} className="min-h-11 px-2 text-xs text-muted-foreground underline-offset-4 hover:underline md:min-h-8">
@@ -118,21 +123,22 @@ export default function TaskFilters({
               )}
             </div>
             <div className="flex gap-2 overflow-x-auto pb-1">
-              <Button variant="ghost" type="button" className={chipClass(f.category === 'all')} onClick={() => f.setCategory('all')}>전체</Button>
+              <Button variant="ghost" type="button" aria-pressed={f.category === 'all'} className={chipClass(f.category === 'all')} onClick={() => f.setCategory('all')}>전체</Button>
               {categories.map(cat => (
                 <Button variant="ghost"
                   key={cat.id}
                   type="button"
+                  aria-pressed={f.category === cat.id}
                   className={chipClass(f.category === cat.id)}
                   onClick={() => f.setCategory(f.category === cat.id ? 'all' : cat.id)}
                 >
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-current" />
                   {cat.name}
 
                 </Button>
               ))}
               {countCat(null) > 0 && (
-                <Button variant="ghost" type="button" className={chipClass(f.category === '__none__')} onClick={() => f.setCategory(f.category === '__none__' ? 'all' : '__none__')}>
+                <Button variant="ghost" type="button" aria-pressed={f.category === '__none__'} className={chipClass(f.category === '__none__')} onClick={() => f.setCategory(f.category === '__none__' ? 'all' : '__none__')}>
                   미분류
                 </Button>
               )}
