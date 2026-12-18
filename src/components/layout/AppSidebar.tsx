@@ -37,6 +37,7 @@ import {
   PackageX,
   Sparkles,
   MessagesSquare,
+  BriefcaseBusiness,
 } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useLocation } from 'react-router-dom';
@@ -65,6 +66,7 @@ const workspaceNavItems: NavItem[] = [
   { title: '대시보드', url: '/', icon: LayoutDashboard },
   { title: '업무', url: '/tasks', icon: ListTodo },
   { title: '회의록', url: '/meetings', icon: ClipboardList, ceoOnly: true },
+  { title: '1:1 피드백', url: '/one-on-one', icon: MessagesSquare },
   { title: '일정', url: '/calendar', icon: CalendarDays },
   { title: '공지 게시판', url: '/notices-board', icon: Megaphone },
   { title: '설문/투표', url: '/surveys', icon: Vote },
@@ -78,6 +80,7 @@ const approvalNavItems: NavItem[] = [
   { title: '지출 통합 관리', url: '/expenses', icon: Receipt },
   
   { title: '근태관리', url: '/attendance', icon: CalendarClock },
+  { title: '출장', url: '/business-trips', icon: BriefcaseBusiness },
 ];
 
 

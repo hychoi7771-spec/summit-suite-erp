@@ -29,47 +29,21 @@ interface GanttChartProps {
 }
 
 const statusColors: Record<string, string> = {
-  'todo': 'bg-slate-400',
-  'in-progress': 'bg-blue-500',
-  'review': 'bg-amber-500',
-  'done': 'bg-emerald-500',
+  todo: 'bg-muted-foreground', 'in-progress': 'bg-primary', review: 'bg-muted-foreground', done: 'bg-primary', scheduled: 'bg-muted-foreground',
 };
-
 const statusBarGradients: Record<string, string> = {
-  'todo': 'bg-gradient-to-r from-slate-400 to-slate-500',
-  'in-progress': 'bg-gradient-to-r from-blue-400 to-blue-600',
-  'review': 'bg-gradient-to-r from-amber-400 to-amber-600',
-  'done': 'bg-gradient-to-r from-emerald-400 to-emerald-600',
+  todo: 'bg-muted-foreground', 'in-progress': 'bg-primary', review: 'bg-muted-foreground', done: 'bg-primary', scheduled: 'bg-muted-foreground',
 };
-
 const statusLabels: Record<string, string> = {
-  'todo': '대기',
-  'in-progress': '진행',
-  'review': '검토',
-  'done': '완료',
+  todo: '할 일', 'in-progress': '진행 중', review: '검토', done: '완료', scheduled: '예약',
 };
-
-const priorityIndicator: Record<string, string> = {
-  'urgent': '🔴',
-  'high': '🟠',
-  'medium': '',
-  'low': '',
-};
-
 const groupColors = [
-  { bg: 'bg-blue-500/8', border: 'border-l-blue-500', headerBg: 'bg-blue-500/12', dot: 'bg-blue-500' },
-  { bg: 'bg-violet-500/8', border: 'border-l-violet-500', headerBg: 'bg-violet-500/12', dot: 'bg-violet-500' },
-  { bg: 'bg-emerald-500/8', border: 'border-l-emerald-500', headerBg: 'bg-emerald-500/12', dot: 'bg-emerald-500' },
-  { bg: 'bg-amber-500/8', border: 'border-l-amber-500', headerBg: 'bg-amber-500/12', dot: 'bg-amber-500' },
-  { bg: 'bg-rose-500/8', border: 'border-l-rose-500', headerBg: 'bg-rose-500/12', dot: 'bg-rose-500' },
-  { bg: 'bg-cyan-500/8', border: 'border-l-cyan-500', headerBg: 'bg-cyan-500/12', dot: 'bg-cyan-500' },
-  { bg: 'bg-orange-500/8', border: 'border-l-orange-500', headerBg: 'bg-orange-500/12', dot: 'bg-orange-500' },
-  { bg: 'bg-pink-500/8', border: 'border-l-pink-500', headerBg: 'bg-pink-500/12', dot: 'bg-pink-500' },
+  { bg: 'bg-background', border: 'border-l-border', headerBg: 'bg-muted/50', dot: 'bg-primary' },
 ];
 
 const CELL_WIDTH = 36;
 const HEADER_HEIGHT = 64;
-const ROW_HEIGHT = 38;
+const ROW_HEIGHT = 40;
 const GROUP_HEADER_HEIGHT = 36;
 const LEFT_PANEL_WIDTH = 540;
 
@@ -174,7 +148,8 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
     const end = task.due_date ? parseISO(task.due_date) : null;
     if (!start && !end) return null;
 
-    const barStart = start || end!;
+    const barStart = start || end;
+    if (!barStart) return null;
     const barEnd = end || addDays(barStart, 2);
     const startOffset = differenceInDays(barStart, viewStart);
     const duration = Math.max(differenceInDays(barEnd, barStart) + 1, 1);
@@ -222,17 +197,17 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="border rounded-lg bg-card overflow-hidden shadow-sm">
+      <div className="border rounded-lg bg-card overflow-hidden shadow-none">
         {/* Summary Bar */}
         <div className="px-4 py-3 border-b bg-muted/20">
           <div className="flex items-center gap-6 flex-wrap">
             {/* Status counts */}
             <div className="flex items-center gap-3">
               {[
-                { key: 'todo', label: '대기', color: 'bg-slate-400' },
-                { key: 'in-progress', label: '진행', color: 'bg-blue-500' },
-                { key: 'review', label: '검토', color: 'bg-amber-500' },
-                { key: 'done', label: '완료', color: 'bg-emerald-500' },
+                { key: 'todo', label: '대기', color: 'bg-primary/50' },
+                { key: 'in-progress', label: '진행', color: 'bg-primary/50' },
+                { key: 'review', label: '검토', color: 'bg-primary/50' },
+                { key: 'done', label: '완료', color: 'bg-primary/50' },
               ].map(s => (
                 <div key={s.key} className="flex items-center gap-1">
                   <span className={`h-2 w-2 rounded-full ${s.color}`} />
@@ -322,10 +297,11 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
                     </div>
                   );
                 }
-                const task = row.task!;
+                const task = row.task;
+                if (!task) return null;
                 const assignee = getProfile(task.assignee_id);
                 const color = groupColors[row.colorIdx || 0];
-                const isOverdue = task.due_date && task.status !== 'done' && differenceInDays(parseISO(task.due_date), new Date()) < 0;
+                const isOverdue = task.due_date && task.status !== 'done' && differenceInDays(startOfDay(parseISO(task.due_date)), startOfDay(new Date())) < 0;
                 return (
                   <div
                     key={task.id}
@@ -334,7 +310,7 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
                     onClick={() => onTaskClick?.(task)}
                   >
                     <div className="flex-1 flex items-center gap-1.5 px-3 min-w-0 pl-8">
-                      {priorityIndicator[task.priority] && <span className="text-[10px] shrink-0">{priorityIndicator[task.priority]}</span>}
+
                       {isOverdue && <AlertTriangle className="h-3 w-3 text-destructive shrink-0" />}
                       <span className={`text-xs truncate ${task.status === 'done' ? 'line-through text-muted-foreground' : ''}`}>{task.title}</span>
                     </div>
@@ -348,7 +324,7 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
                       )}
                     </div>
                     <div className="w-14 px-0.5 flex justify-center">
-                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium text-white ${statusColors[task.status] || 'bg-muted-foreground/60'}`}>
+                      <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium text-primary-foreground ${statusColors[task.status] || 'bg-muted-foreground/60'}`}>
                         {statusLabels[task.status] || task.status}
                       </span>
                     </div>
@@ -429,7 +405,7 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
                           {days.map(day => (
                             <div
                               key={day.toISOString()}
-                              className={`border-r border-border/10 ${isWeekend(day) ? 'bg-black/[0.03]' : ''}`}
+                              className={`border-r border-border/10 ${isWeekend(day) ? 'bg-muted/30' : ''}`}
                               style={{ width: CELL_WIDTH }}
                             />
                           ))}
@@ -438,10 +414,11 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
                     );
                   }
 
-                  const task = row.task!;
+                  const task = row.task;
+                if (!task) return null;
                   const bar = getBarPosition(task);
                   const color = groupColors[row.colorIdx || 0];
-                  const isOverdue = task.due_date && task.status !== 'done' && differenceInDays(parseISO(task.due_date), new Date()) < 0;
+                  const isOverdue = task.due_date && task.status !== 'done' && differenceInDays(startOfDay(parseISO(task.due_date)), startOfDay(new Date())) < 0;
                   return (
                     <div
                       key={`tb-${task.id}`}
@@ -455,7 +432,7 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
                           <div
                             key={day.toISOString()}
                             className={`border-r border-border/10 ${
-                              isToday(day) ? 'bg-primary/5' : isWeekend(day) ? 'bg-black/[0.02]' : ''
+                              isToday(day) ? 'bg-primary/5' : isWeekend(day) ? 'bg-muted/20' : ''
                             }`}
                             style={{ width: CELL_WIDTH }}
                           />
@@ -470,27 +447,27 @@ export default function GanttChart({ tasks, profiles, categories = [], selectedP
                           <TooltipTrigger asChild>
                             <div
                               className={`absolute top-[9px] rounded-full h-5 shadow-sm transition-all overflow-hidden ${
-                                isOverdue ? 'bg-gradient-to-r from-red-400 to-red-600 ring-1 ring-red-400/50' : (statusBarGradients[task.status] || 'bg-muted-foreground/60')
+                                isOverdue ? 'bg-destructive ring-1 ring-destructive/50' : (statusBarGradients[task.status] || 'bg-muted-foreground/60')
                               }`}
                               style={{
                                 left: Math.max(bar.left + 2, 0),
                                 width: Math.min(bar.width, days.length * CELL_WIDTH - Math.max(bar.left, 0)),
                                 opacity: task.status === 'done' ? 0.45 : 0.9,
-                                boxShadow: cat ? `inset 4px 0 0 0 ${cat.color}` : undefined,
+
                               }}
                             >
-                              <span className="text-[9px] text-white font-medium px-2 truncate block leading-5 drop-shadow-sm" style={{ paddingLeft: cat ? 10 : undefined }}>
+                              <span className="text-[9px] text-primary-foreground font-medium px-2 truncate block leading-5 drop-shadow-sm" style={{ paddingLeft: cat ? 10 : undefined }}>
                                 {bar.width > 80 ? task.title : ''}
                               </span>
                             </div>
                           </TooltipTrigger>
                           <TooltipContent side="top" className="text-xs max-w-[200px]">
                             <p className="font-semibold">{task.title}</p>
-                            {cat && <p style={{ color: cat.color }}>{cat.icon} {cat.name}</p>}
+                            {cat && <p className="text-muted-foreground">{cat.name}</p>}
                             <p className="text-muted-foreground">
                               {task.start_date || '시작일 없음'} → {task.due_date || '마감일 없음'}
                             </p>
-                            {isOverdue && <p className="text-destructive font-semibold">⚠ 기한 초과</p>}
+                            {isOverdue && <p className="text-destructive font-semibold">기한 초과</p>}
                           </TooltipContent>
                         </Tooltip>
                         );

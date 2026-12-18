@@ -37,11 +37,11 @@ interface Props {
 }
 
 const statusDot: Record<string, string> = {
-  todo: 'bg-slate-400',
-  'in-progress': 'bg-blue-500',
-  review: 'bg-amber-500',
-  done: 'bg-emerald-500',
-  scheduled: 'bg-violet-500',
+  todo: 'bg-primary/50',
+  'in-progress': 'bg-primary/50',
+  review: 'bg-primary/50',
+  done: 'bg-primary/50',
+  scheduled: 'bg-primary/50',
 };
 
 export default function TaskCalendarView({ tasks, selectedProject, selectedCategory, onTaskClick, onRangeChange }: Props) {
@@ -54,7 +54,7 @@ export default function TaskCalendarView({ tasks, selectedProject, selectedCateg
         if (selectedProject !== 'all') {
           if (selectedProject === 'unassigned' ? !!t.project_name : t.project_name !== selectedProject) return false;
         }
-        if (selectedCategory !== 'all' && (t as any).category !== selectedCategory) return false;
+        if (selectedCategory !== 'all' && (t as any).category_id !== selectedCategory) return false;
         return true;
       }),
     [tasks, selectedProject, selectedCategory]
@@ -88,20 +88,20 @@ export default function TaskCalendarView({ tasks, selectedProject, selectedCateg
   const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
   return (
-    <Card className="p-4">
+    <Card className="p-4 border-y border-x-0 rounded-none shadow-none">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <CalendarDays className="h-5 w-5 text-primary" />
           <h3 className="text-lg font-semibold">{format(cursor, 'yyyy년 M월', { locale: ko })}</h3>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={() => setCursor((c) => addMonths(c, -1))}>
+          <Button variant="ghost" size="sm" aria-label="이전 달" onClick={() => setCursor((c) => addMonths(c, -1))}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <Button variant="outline" size="sm" onClick={() => setCursor(new Date())}>
             오늘
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setCursor((c) => addMonths(c, 1))}>
+          <Button variant="ghost" size="sm" aria-label="다음 달" onClick={() => setCursor((c) => addMonths(c, 1))}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
@@ -112,7 +112,7 @@ export default function TaskCalendarView({ tasks, selectedProject, selectedCateg
           <div
             key={w}
             className={`bg-muted/50 text-xs font-medium text-center py-2 ${
-              i === 0 ? 'text-destructive' : i === 6 ? 'text-blue-600' : 'text-muted-foreground'
+              'text-muted-foreground'
             }`}
           >
             {w}
@@ -138,19 +138,17 @@ export default function TaskCalendarView({ tasks, selectedProject, selectedCateg
                 {format(day, 'd')}
               </div>
               <div className="flex flex-col gap-0.5 overflow-hidden">
-                {items.slice(0, 3).map((t) => (
-                  <button
+                {items.map((t) => (
+                  <Button variant="ghost"
                     key={t.id}
                     onClick={() => onTaskClick(t)}
                     className="flex items-center gap-1 text-left text-[11px] px-1.5 py-0.5 rounded hover:bg-muted transition-colors truncate"
                   >
                     <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${statusDot[t.status] || 'bg-muted-foreground'}`} />
                     <span className="truncate">{t.title}</span>
-                  </button>
+                  </Button>
                 ))}
-                {items.length > 3 && (
-                  <span className="text-[10px] text-muted-foreground px-1.5">+{items.length - 3}개 더보기</span>
-                )}
+
               </div>
             </div>
           );

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -19,11 +20,12 @@ interface Props {
   onClose: () => void;
   onSaved: (row: any) => void;
   onShowDetail: (task: any) => void;
+  onDelete: (taskId: string, e: React.MouseEvent) => Promise<void>;
 }
 
 const blank = { title: '', description: '', priority: 'medium', assignee_id: '', start_date: '', due_date: '', project_name: '', category_id: '', due_mode: 'date' as 'date' | 'ongoing' };
 
-export default function TaskEditDialog({ task, canEdit, tasks, profiles, categories, onClose, onSaved, onShowDetail }: Props) {
+export default function TaskEditDialog({ task, canEdit, tasks, profiles, categories, onClose, onSaved, onShowDetail, onDelete }: Props) {
   const { toast } = useToast();
   const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
@@ -150,7 +152,8 @@ export default function TaskEditDialog({ task, canEdit, tasks, profiles, categor
             </div>
           </div>
         </fieldset>
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {canEdit && <Button variant="ghost" size="icon" title="업무 삭제" aria-label="업무 삭제" onClick={e => onDelete(task.id, e)}><Trash2 className="h-4 w-4" /></Button>}
           <Button variant="outline" className="flex-1" onClick={() => { const t = task; onClose(); onShowDetail(t); }}>
             댓글·연결·히스토리 보기
           </Button>

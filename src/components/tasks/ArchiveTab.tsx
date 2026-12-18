@@ -60,25 +60,25 @@ export default function ArchiveTab({
   const Row = ({ task, indent = false }: { task: any; indent?: boolean }) => {
     const cat = categories.find(c => c.id === task.category_id);
     return (
-      <button
+      <Button variant="ghost"
         type="button"
         onClick={() => onOpen(task)}
-        className={`flex min-h-11 w-full flex-col justify-center gap-0.5 px-3 py-2 text-left hover:bg-muted/40 md:flex-row md:items-center md:justify-start md:gap-3 ${indent ? 'pl-10' : ''}`}
+        className={`flex h-auto min-h-11 w-full flex-col items-start justify-center gap-1 whitespace-normal px-3 py-2 text-left hover:bg-muted/40 md:flex-row md:items-center md:justify-start md:gap-3 ${indent ? 'pl-10' : ''}`}
       >
-        <span className="min-w-0 truncate text-sm font-medium md:flex-1">{task.title}</span>
+        <span className="min-w-0 w-full truncate text-left text-sm font-medium md:w-auto md:flex-1">{task.title}</span>
         <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground md:contents">
-          <span className="shrink-0 truncate md:w-24">{nameOf(task.assignee_id)}</span>
+          <span className="max-w-24 truncate md:w-24">{nameOf(task.assignee_id)}</span>
           <span className="flex min-w-0 items-center gap-1.5 md:w-28">
             {cat ? (
               <>
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: cat.color }} />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
                 <span className="truncate">{cat.name}</span>
               </>
             ) : <span className="truncate">미분류</span>}
           </span>
           <span className="shrink-0 tabular-nums md:w-24 md:text-right">{doneDate(task)}</span>
         </span>
-      </button>
+      </Button>
     );
   };
 
@@ -118,13 +118,19 @@ export default function ArchiveTab({
             <Button variant="ghost" className="hidden h-10 px-3 text-xs md:inline-flex" onClick={() => onMonthChange('')}>전체 기간</Button>
           )}
           <Switch id="archive-group" checked={grouped} onCheckedChange={setGrouped} />
-          <Label htmlFor="archive-group" className="cursor-pointer select-none text-xs">같은 업무 묶기</Label>
+          <Label htmlFor="archive-group" className="flex min-h-11 items-center cursor-pointer select-none text-xs">같은 업무 묶기</Label>
         </div>
       </div>
 
+      {query.data?.changed && (
+        <div className="flex items-center justify-between gap-2 border-b py-2 text-xs text-muted-foreground">
+          <span>완료 목록이 변경되었습니다. 새로고침하면 최신 페이지가 표시됩니다.</span>
+          <Button variant="outline" className="h-11 shrink-0 md:h-9" onClick={() => query.refetch()}>새로고침</Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>
-          {query.isLoading ? '완료 업무를 불러오는 중' : (
+          {query.isLoading || query.isPlaceholderData ? '완료 업무를 불러오는 중' : (
             <>조건에 맞는 완료 업무 <span className="font-semibold text-foreground tabular-nums">{total.toLocaleString()}</span>건 · 최종 변경일 최신순</>
           )}
         </span>
@@ -132,12 +138,12 @@ export default function ArchiveTab({
       </div>
 
       {query.isError ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-card p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm">
           <span>완료 업무를 불러오지 못했습니다.</span>
           <Button variant="outline" className="h-11 md:h-9" onClick={() => query.refetch()}>다시 시도</Button>
         </div>
       ) : !query.isLoading && rows.length === 0 ? (
-        <EmptyState icon={Archive} title="조건에 맞는 완료 업무가 없습니다" description="월·담당자·카테고리·검색어를 바꿔 보세요." />
+        <p className="py-12 text-center text-sm text-muted-foreground">조건에 맞는 완료 업무가 없습니다.</p>
       ) : (
         <div className={`divide-y overflow-hidden rounded-xl border bg-card ${query.isFetching ? 'opacity-70' : ''}`}>
           {!grouped && rows.map((t: any) => <Row key={t.id} task={t} />)}
@@ -146,17 +152,17 @@ export default function ArchiveTab({
             const open = expanded.has(g.key);
             return (
               <div key={g.key}>
-                <button
+                <Button variant="ghost"
                   type="button"
                   aria-expanded={open}
                   onClick={() => setExpanded(prev => { const n = new Set(prev); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}
-                  className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted/40"
+                  className="flex h-auto min-h-11 w-full items-center gap-2 whitespace-normal px-3 py-2 text-left hover:bg-muted/40"
                 >
                   {open ? <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">{g.title}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{nameOf(g.assignee_id)}</span>
+                  <span className="max-w-20 truncate text-xs text-muted-foreground">{nameOf(g.assignee_id)}</span>
                   <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums">{g.items.length}건</span>
-                </button>
+                </Button>
                 {open && <div className="divide-y border-t bg-muted/20">{g.items.map(t => <Row key={t.id} task={t} indent />)}</div>}
               </div>
             );
@@ -164,12 +170,12 @@ export default function ArchiveTab({
         </div>
       )}
 
-      {total > 0 && (
+      {total > 0 && !query.isPlaceholderData && (
         <div className="flex items-center justify-between gap-2">
           <Button variant="outline" className="h-11 gap-1 px-3 md:h-9" disabled={page === 0 || query.isFetching} onClick={() => setPage(p => Math.max(0, p - 1))}>
             <ChevronLeft className="h-4 w-4" />이전
           </Button>
-          <span className="text-xs tabular-nums text-muted-foreground">
+          <span className="min-w-0 text-center text-xs tabular-nums text-muted-foreground">
             {first.toLocaleString()}–{last.toLocaleString()} / {total.toLocaleString()}건 · {page + 1}/{pageCount}쪽
           </span>
           <Button variant="outline" className="h-11 gap-1 px-3 md:h-9" disabled={page + 1 >= pageCount || query.isFetching} onClick={() => setPage(p => p + 1)}>

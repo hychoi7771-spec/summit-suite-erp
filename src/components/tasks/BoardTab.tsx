@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { Archive } from 'lucide-react';
 import TaskBoardCard from './TaskBoardCard';
@@ -101,15 +102,15 @@ export default function BoardTab({
                   )}
                 </Droppable>
                 {status === 'done' && (
-                  <button
+                  <Button variant="ghost"
                     type="button"
                     onClick={onOpenArchive}
-                    className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border bg-card px-3 text-xs font-medium text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                    className="mt-2 flex min-h-11 w-full flex-col items-center justify-center gap-1 whitespace-normal rounded-lg border bg-card px-3 py-2 text-center text-xs font-medium text-muted-foreground hover:border-primary/50 hover:text-foreground"
                   >
                     <Archive className="h-3.5 w-3.5" />
                     이전 완료 업무는 보관함에서 보기
                     {doneTotal !== null && <span className="tabular-nums">· 완료 전체 {doneTotal.toLocaleString()}건</span>}
-                  </button>
+                  </Button>
                 )}
               </div>
             );

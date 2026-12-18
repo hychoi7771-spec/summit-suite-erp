@@ -14,3 +14,6 @@
 - Leave rejection and deletion use a role-checked atomic database function to clean up linked records without partial deletion. CEO edits of approved leave preserve approval status; leave cancellation deletes linked calendar rows only after updating the leave row, avoiding foreign-key-trigger recursion while synchronizing approval closure and balance recalculation.
 - Voucher positions are stored per expense independently of account roles, with legacy-only role fallback; document edits must never grant permissions.
 - Selected company-shared reads require protected approved_staff membership through is_approved_staff(); admin account creation grants membership server-side, never from signup metadata, to preserve collaboration without admitting self-signups.
+- Task views separate live work (unfinished plus recently updated completed work) from paginated historical queries; realtime changes patch individual rows instead of reloading the live list.
+- Task filters and tab selection preserve existing URL parameters; historical archive/report queries use exact counts, stable unique ordering and actual returned page sizes to avoid truncation.
+- Optional navigation is controlled centrally without removing routes; presentation must never change account permissions or historical records.

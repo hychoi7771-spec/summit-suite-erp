@@ -7,7 +7,7 @@ import { PageSkeleton } from '@/components/shared/PageSkeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTasksData } from '@/hooks/useTasksData';
 import { useTaskFilters } from '@/hooks/useTaskFilters';
-import { RECENT_DONE_DAYS, bucketTasks, isBoardTask, withOngoingTag, type TaskStatus, type TodayBucket } from '@/lib/taskBuckets';
+import { RECENT_DONE_DAYS, canManageTask, bucketTasks, isBoardTask, withOngoingTag, isStaleTask, type TaskStatus, type TodayBucket } from '@/lib/taskBuckets';
 import DesignRequestDialog from '@/components/tasks/DesignRequestDialog';
 import DesignRequestDetail from '@/components/tasks/DesignRequestDetail';
 import TaskExportDialog from '@/components/tasks/TaskExportDialog';
@@ -52,8 +52,8 @@ export default function Tasks() {
 
   // 수정/삭제는 본인 담당 업무 또는 관리자(대표/총괄이사)만 가능
   const canEditTask = useCallback(
-    (task: any) => isAdmin || (!!profile && task?.assignee_id === profile.id),
-    [isAdmin, profile],
+    (task: any) => canManageTask(task, profile?.id, userRole),
+    [userRole, profile],
   );
 
   /** 보드·리스트·오늘 탭 대상: 미완료 전체 + 최근 14일 완료 */
@@ -77,7 +77,8 @@ export default function Tasks() {
   const handleDelete = async (taskId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!confirm('이 업무를 삭제하시겠습니까?')) return;
-    await data.deleteTask(taskId);
+    const removed = await data.deleteTask(taskId);
+    if (removed) setEditingTask(null);
   };
 
   const handleDueChange = (task: any, date: string) =>
@@ -92,8 +93,8 @@ export default function Tasks() {
   if (data.error) {
     return (
       <div className="space-y-4">
-        <PageHeader icon={ListTodo} title="업무 관리" tone="blue" />
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-card p-4 text-sm">
+        <PageHeader icon={ListTodo} title="업무 관리" tone="brand" />
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-4 text-sm">
           <span>업무를 불러오지 못했습니다.</span>
           <Button variant="outline" className="h-11 md:h-9" onClick={data.reload}>다시 시도</Button>
         </div>
@@ -106,8 +107,8 @@ export default function Tasks() {
       <PageHeader
         icon={ListTodo}
         title="업무 관리"
-        description="오늘 할 일과 진행 상황을 확인합니다"
-        tone="blue"
+        description={undefined}
+        tone="brand"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <TaskExportDialog profiles={profiles} categories={categories} />
@@ -133,9 +134,9 @@ export default function Tasks() {
           overdue: todayBuckets.overdue.length,
           today: todayBuckets.today.length,
           week: todayBuckets.week.length,
-          stale: todayBuckets.stale.length,
+          stale: Object.values(todayBuckets).flat().filter(t => isStaleTask(t)).length,
         }}
-        onSelect={bucket => { setActiveTab('today'); setFocus({ bucket, at: Date.now() }); }}
+        onSelect={bucket => { setActiveTab('today'); setParam('bucket', bucket); setFocus({ bucket, at: Date.now() }); }}
       />
 
       <TaskFilters
@@ -180,6 +181,8 @@ export default function Tasks() {
             onStatusChange={(task, status) => data.changeStatus(task, status)}
             onDueChange={handleDueChange}
             focus={focus}
+            staleOnly={searchParams.get('bucket') === 'stale'}
+            onShowAll={() => setParam('bucket', null)}
           />
         </TabsContent>
 
@@ -203,9 +206,9 @@ export default function Tasks() {
         <TabsContent value="list" className="mt-4 space-y-2">
           <p className="text-xs text-muted-foreground">
             미완료 업무 전체와 최근 {RECENT_DONE_DAYS}일 완료 업무를 표시합니다.{' '}
-            <button type="button" className="underline underline-offset-4 hover:text-foreground" onClick={() => setActiveTab('archive')}>
+            <Button variant="ghost" type="button" className="underline underline-offset-4 hover:text-foreground" onClick={() => setActiveTab('archive')}>
               이전 완료 업무는 보관함에서 보기
-            </button>
+            </Button>
           </p>
           <TaskListView
             tasks={filters.toggles.hideDone ? filteredBoardTasks.filter(t => t.status !== 'done') : filteredBoardTasks}
@@ -259,7 +262,7 @@ export default function Tasks() {
         allTasks={tasks}
         open={!!selectedTask}
         onOpenChange={open => !open && setSelectedTask(null)}
-        onUpdate={data.reload}
+        onUpdate={row => { if (row) { data.upsertLocal(row); setSelectedTask(row); data.refreshServerViews(); } }}
       />
 
       <TaskEditDialog
@@ -271,6 +274,7 @@ export default function Tasks() {
         onClose={() => setEditingTask(null)}
         onSaved={row => { data.upsertLocal(row); data.refreshServerViews(); }}
         onShowDetail={setSelectedTask}
+        onDelete={handleDelete}
       />
 
       <CategoryManageDialog

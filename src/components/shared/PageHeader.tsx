@@ -5,9 +5,10 @@ import { cn } from '@/lib/utils';
 export type PageHeaderTone =
   | 'blue' | 'emerald' | 'amber' | 'rose' | 'violet'
   | 'cyan' | 'orange' | 'indigo' | 'sky' | 'pink'
-  | 'teal' | 'fuchsia' | 'slate' | 'red' | 'lime';
+  | 'teal' | 'fuchsia' | 'slate' | 'red' | 'lime' | 'brand';
 
 const ACCENT: Record<PageHeaderTone, { bar: string; icon: string; ring: string; dot: string }> = {
+  brand:    { bar: 'bg-primary', icon: 'text-primary', ring: 'ring-border', dot: 'bg-primary' },
   blue:     { bar: 'bg-blue-500',     icon: 'text-blue-600',     ring: 'ring-blue-100',     dot: 'bg-blue-500' },
   emerald:  { bar: 'bg-emerald-500',  icon: 'text-emerald-600',  ring: 'ring-emerald-100',  dot: 'bg-emerald-500' },
   amber:    { bar: 'bg-amber-500',    icon: 'text-amber-600',    ring: 'ring-amber-100',    dot: 'bg-amber-500' },

@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { TodayBucket } from '@/lib/taskBuckets';
 
@@ -24,12 +25,12 @@ export default function TaskSummaryBar({ counts, scopeLabel, onSelect }: Props) 
         {ITEMS.map((item, i) => {
           const n = counts[item.key];
           return (
-            <button
+            <Button variant="ghost"
               key={item.key}
               type="button"
               onClick={() => onSelect(item.key)}
               className={cn(
-                'flex min-h-11 items-center justify-between gap-2 px-4 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-auto min-h-11 items-center justify-between gap-2 px-4 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 i % 2 === 1 && 'border-l',
                 i >= 2 && 'border-t sm:border-t-0',
                 i === 2 && 'sm:border-l',
@@ -39,7 +40,7 @@ export default function TaskSummaryBar({ counts, scopeLabel, onSelect }: Props) 
               <span className={cn('text-base font-bold tabular-nums', item.key === 'overdue' && n > 0 ? 'text-destructive' : 'text-foreground')}>
                 {n}
               </span>
-            </button>
+            </Button>
           );
         })}
       </div>

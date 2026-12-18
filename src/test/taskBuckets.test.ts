@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyTaskChange, bucketTasks, classifyTask, countSameTitle, groupRepeatedTasks, isBoardTask, isStaleTask,
+  applyTaskChange, bucketTasks, canManageTask, classifyTask, countSameTitle, groupRepeatedTasks, isBoardTask, isStaleTask,
 } from '@/lib/taskBuckets';
 
 // 2026-12-17(목) 정오 기준. 이번 주는 12/14(월)~12/20(일).
@@ -78,5 +78,19 @@ describe('반복 업무', () => {
   it('보관함 묶기는 담당자와 제목이 모두 같을 때만 묶는다', () => {
     const groups = groupRepeatedTasks(rows);
     expect(groups.map(g => g.items.length)).toEqual([3, 1]);
+  });
+});
+
+
+describe('기존 업무 수정·삭제 권한 유지', () => {
+  it('직원은 본인 담당 업무만 관리한다', () => {
+    expect(canManageTask({ assignee_id: 'me' }, 'me', 'staff')).toBe(true);
+    expect(canManageTask({ assignee_id: 'other' }, 'me', 'staff')).toBe(false);
+    expect(canManageTask({ assignee_id: null }, 'me', 'staff')).toBe(false);
+  });
+  it('ceo와 general_director는 다른 담당자의 업무도 관리한다', () => {
+    expect(canManageTask({ assignee_id: 'other' }, 'me', 'ceo')).toBe(true);
+    expect(canManageTask({ assignee_id: 'other' }, 'me', 'general_director')).toBe(true);
+    expect(canManageTask({ assignee_id: 'other' }, 'me', 'managing_director')).toBe(false);
   });
 });

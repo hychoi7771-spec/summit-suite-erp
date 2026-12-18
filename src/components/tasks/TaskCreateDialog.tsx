@@ -218,7 +218,7 @@ export default function TaskCreateDialog({ open, onOpenChange, tasks, profiles, 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button className="shrink-0 gap-2"><Plus className="h-4 w-4" />새 업무 등록</Button>
+        <Button className="h-11 shrink-0 gap-2 md:h-10"><Plus className="h-4 w-4" />새 업무 등록</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
         <DialogHeader className="sticky top-0 z-10 bg-background pb-2"><DialogTitle>새 업무 등록</DialogTitle></DialogHeader>
@@ -318,7 +318,7 @@ export default function TaskCreateDialog({ open, onOpenChange, tasks, profiles, 
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>시작일{createMode === 'scheduled' && <span className="ml-0.5 text-destructive">*</span>}</Label>
+                <Label>시작일{createMode === 'scheduled' && <span className="ml-0.5 text-muted-foreground">*</span>}</Label>
                 <Input
                   type="date"
                   value={form.start_date}

@@ -221,7 +221,7 @@ export default function TaskExportDialog({ profiles, categories }: Props) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="gap-2 shrink-0">
+        <Button variant="outline" className="h-11 gap-2 shrink-0 md:h-10">
           <FileSpreadsheet className="h-4 w-4" />업무 리포트
         </Button>
       </DialogTrigger>

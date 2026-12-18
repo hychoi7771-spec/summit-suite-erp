@@ -16,6 +16,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { notifyUser, notifyAllUsers } from '@/lib/notifications';
 import { ReactionBar } from '@/components/shared/ReactionBar';
+import { buildTaskSearchFilter, fetchAllTaskRows } from '@/lib/taskQueries';
 
 interface TaskDetailDialogProps {
   task: any;
@@ -23,7 +24,7 @@ interface TaskDetailDialogProps {
   allTasks: any[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUpdate: () => void;
+  onUpdate: (row?: any) => void;
 }
 
 export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpenChange, onUpdate }: TaskDetailDialogProps) {
@@ -40,6 +41,9 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
   const [showMentions, setShowMentions] = useState(false);
   const [mentionFilter, setMentionFilter] = useState('');
   const [linkSearch, setLinkSearch] = useState('');
+  const [linkedRows, setLinkedRows] = useState<any[]>([]);
+  const [linkResults, setLinkResults] = useState<any[]>([]);
+  const [linkError, setLinkError] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const commentRef = useRef<HTMLTextAreaElement>(null);
@@ -89,12 +93,31 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
   };
 
   const fetchLinks = async () => {
-    const { data } = await supabase
-      .from('task_links')
-      .select('*')
+    setLinkError(false);
+    const { data, error } = await supabase.from('task_links').select('*')
       .or(`source_task_id.eq.${task.id},target_task_id.eq.${task.id}`);
-    setLinkedTasks(data || []);
+    if (error) { setLinkError(true); return; }
+    const links = data || [];
+    setLinkedTasks(links);
+    const ids = links.map(l => l.source_task_id === task.id ? l.target_task_id : l.source_task_id);
+    if (!ids.length) { setLinkedRows([]); return; }
+    try { setLinkedRows(await fetchAllTaskRows(q => q.in('id', ids))); }
+    catch { setLinkError(true); }
   };
+
+  useEffect(() => {
+    if (!open || !task?.id || !linkSearch.trim()) { setLinkResults([]); return; }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const filter = buildTaskSearchFilter(linkSearch);
+      if (!filter) return;
+      const excluded = [task.id, ...linkedTasks.map(l => l.source_task_id === task.id ? l.target_task_id : l.source_task_id)];
+      const { data, error } = await supabase.from('tasks').select('id,title,status')
+        .or(filter).not('id', 'in', `(${excluded.join(',')})`).order('id').limit(5);
+      if (!cancelled) { setLinkResults(data || []); setLinkError(!!error); }
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [open, task?.id, linkSearch, linkedTasks]);
 
   const getProfile = (id: string | null) => profiles.find(p => p.id === id);
 
@@ -190,16 +213,10 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
 
   const getLinkedTask = (link: any) => {
     const linkedId = link.source_task_id === task.id ? link.target_task_id : link.source_task_id;
-    return allTasks.find(t => t.id === linkedId);
+    return linkedRows.find(t => t.id === linkedId) || allTasks.find(t => t.id === linkedId);
   };
 
-  const linkableResults = linkSearch.trim()
-    ? allTasks.filter(t =>
-        t.id !== task.id &&
-        !linkedTasks.some(l => l.source_task_id === t.id || l.target_task_id === t.id) &&
-        t.title.toLowerCase().includes(linkSearch.toLowerCase())
-      ).slice(0, 5)
-    : [];
+  const linkableResults = linkSearch.trim() ? linkResults : [];
 
   const assignee = getProfile(task?.assignee_id);
 
@@ -214,8 +231,8 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
     if (!profile) return;
     const oldStatus = task.status;
     if (oldStatus === newStatus) return;
-    const { error } = await supabase.from('tasks').update({ status: newStatus as any }).eq('id', task.id);
-    if (error) {
+    const { data: changed, error } = await supabase.from('tasks').update({ status: newStatus as any }).eq('id', task.id).select('*').maybeSingle();
+    if (error || !changed) {
       toast({ title: '상태 변경 실패', variant: 'destructive' });
       return;
     }
@@ -227,7 +244,7 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
       new_value: newStatus,
     });
     toast({ title: '상태 변경 완료', description: `${statusOptions.find(s => s.value === oldStatus)?.label} → ${statusOptions.find(s => s.value === newStatus)?.label}` });
-    onUpdate();
+    onUpdate(changed);
   };
 
   const fieldLabels: Record<string, string> = {
@@ -243,7 +260,7 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
         <DialogHeader>
           <div className="space-y-2">
             <div className="flex items-center gap-2 flex-wrap">
-              <Select value={task.status} onValueChange={handleStatusChange}>
+              <Select value={task.status} onValueChange={handleStatusChange} disabled={!isAdmin && task.assignee_id !== profile?.id}>
                 <SelectTrigger className="w-auto h-7 text-xs gap-1 px-2.5 border-primary/30">
                   <SelectValue />
                 </SelectTrigger>
@@ -252,9 +269,9 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
                     <SelectItem key={s.value} value={s.value}>
                       <div className="flex items-center gap-1.5">
                         <span className={`h-2 w-2 rounded-full ${
-                          s.value === 'todo' ? 'bg-slate-400' :
-                          s.value === 'in-progress' ? 'bg-blue-500' :
-                          s.value === 'review' ? 'bg-amber-500' : 'bg-emerald-500'
+                          s.value === 'todo' ? 'bg-primary/50' :
+                          s.value === 'in-progress' ? 'bg-primary/50' :
+                          s.value === 'review' ? 'bg-primary/50' : 'bg-primary/50'
                         }`} />
                         {s.label}
                       </div>
@@ -332,7 +349,7 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
                             <Button
                               size="icon"
                               variant="ghost"
-                              className="h-6 w-6 text-destructive hover:text-destructive"
+                              className="h-6 w-6 text-muted-foreground hover:text-foreground"
                               onClick={() => handleDeleteComment(c.id)}
                             >
                               <Trash2 className="h-3 w-3" />
@@ -394,23 +411,23 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
                 {showMentions && (filteredMentions.length > 0 || showAllOption) && (
                   <div className="absolute bottom-full mb-1 left-0 w-full bg-popover border rounded-md shadow-md max-h-32 overflow-y-auto z-50">
                     {showAllOption && (
-                      <button
+                      <Button variant="ghost"
                         onClick={insertMentionAll}
                         className="flex items-center gap-2 w-full px-3 py-2 text-sm hover:bg-muted transition-colors font-medium text-primary"
                       >
                         <Avatar className="h-5 w-5"><AvatarFallback className="text-[8px] bg-primary text-primary-foreground">All</AvatarFallback></Avatar>
                         @all (전체 팀원)
-                      </button>
+                      </Button>
                     )}
                     {filteredMentions.map(p => (
-                      <button
+                      <Button variant="ghost"
                         key={p.id}
                         onClick={() => insertMention(p)}
                         className="flex items-center gap-2 w-full px-3 py-2 text-sm hover:bg-muted transition-colors"
                       >
                         <Avatar className="h-5 w-5"><AvatarFallback className="text-[8px]">{p.avatar}</AvatarFallback></Avatar>
                         {p.name_kr}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
@@ -424,6 +441,7 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
 
           {/* Links Tab */}
           <TabsContent value="links" className="space-y-3 mt-3">
+            {linkError && <p className="text-xs text-muted-foreground">연결된 업무를 불러오지 못했습니다.</p>}
             <div className="relative">
               <Input
                 placeholder="업무 제목으로 검색하여 연결..."
@@ -434,14 +452,14 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
               {linkableResults.length > 0 && (
                 <div className="absolute top-full mt-1 left-0 w-full bg-popover border rounded-md shadow-md max-h-40 overflow-y-auto z-50">
                   {linkableResults.map(t => (
-                    <button
+                    <Button variant="ghost"
                       key={t.id}
                       onClick={() => handleAddLink(t.id)}
                       className="flex items-center justify-between w-full px-3 py-2 text-sm hover:bg-muted transition-colors"
                     >
                       <span className="truncate">{t.title}</span>
                       <Plus className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
@@ -453,7 +471,7 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
               )}
               {linkedTasks.map(link => {
                 const lt = getLinkedTask(link);
-                if (!lt) return null;
+                if (!lt) return <p key={link.id} className="text-xs text-muted-foreground">연결 업무를 불러올 수 없습니다.</p>;
                 return (
                   <div key={link.id} className="flex items-center justify-between px-3 py-2 rounded-md border border-border/50 bg-muted/30">
                     <div className="flex items-center gap-2 min-w-0">
@@ -461,9 +479,9 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
                       <span className="text-sm truncate">{lt.title}</span>
                       <StatusBadge status={lt.status} />
                     </div>
-                    <button onClick={() => handleRemoveLink(link.id)} className="p-0.5 hover:bg-muted rounded">
+                    <Button variant="ghost" onClick={() => handleRemoveLink(link.id)} className="p-0.5 hover:bg-muted rounded">
                       <X className="h-3.5 w-3.5 text-muted-foreground" />
-                    </button>
+                    </Button>
                   </div>
                 );
               })}

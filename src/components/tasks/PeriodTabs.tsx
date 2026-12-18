@@ -16,7 +16,7 @@ function mergeTasks(live: any[], period: any[]) {
 function PeriodStatus({ query, count }: { query: { isLoading: boolean; isError: boolean; refetch: () => void }; count: number }) {
   if (query.isError) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
         <span>이 기간의 이전 완료 업무를 불러오지 못했습니다. 지금은 미완료와 최근 완료 업무만 표시됩니다.</span>
         <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => query.refetch()}>다시 시도</Button>
       </div>
@@ -40,7 +40,7 @@ export function CalendarTab({ liveTasks, matches, onTaskClick }: CommonProps) {
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const query = useQuery({
     queryKey: ['tasks', 'range', 'calendar', range?.from, range?.to],
-    queryFn: () => fetchDoneByDueRange(range!.from, range!.to),
+    queryFn: () => range ? fetchDoneByDueRange(range.from, range.to) : Promise.resolve([]),
     enabled: !!range,
   });
   const liveIds = useMemo(() => new Set(liveTasks.map(t => t.id)), [liveTasks]);
@@ -69,7 +69,7 @@ export function GanttTab({ liveTasks, matches, onTaskClick, profiles, categories
   const [range, setRange] = useState<{ start: Date; end: Date } | null>(null);
   const query = useQuery({
     queryKey: ['tasks', 'range', 'gantt', range?.start.getTime(), range?.end.getTime()],
-    queryFn: () => fetchDoneOverlappingRange(range!.start, range!.end),
+    queryFn: () => range ? fetchDoneOverlappingRange(range.start, range.end) : Promise.resolve([]),
     enabled: !!range,
   });
   const liveIds = useMemo(() => new Set(liveTasks.map(t => t.id)), [liveTasks]);

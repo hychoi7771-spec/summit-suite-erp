@@ -26,10 +26,12 @@ interface Props {
   onDueChange: (task: any, date: string) => Promise<unknown> | void;
   /** 요약 줄에서 누른 묶음: 펼치고 그 위치로 이동한다 */
   focus: { bucket: TodayBucket; at: number } | null;
+  staleOnly: boolean;
+  onShowAll: () => void;
 }
 
 export default function TodayTab({
-  buckets, profiles, categories, isAdmin, scope, onScopeChange, canEdit, onOpen, onStatusChange, onDueChange, focus,
+  buckets, profiles, categories, isAdmin, scope, onScopeChange, canEdit, onOpen, onStatusChange, onDueChange, focus, staleOnly, onShowAll,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Set<TodayBucket>>(() => new Set<TodayBucket>(['later']));
   const [limits, setLimits] = useState<Partial<Record<TodayBucket, number>>>({});
@@ -39,7 +41,7 @@ export default function TodayTab({
     if (!focus) return;
     setCollapsed(prev => { const n = new Set(prev); n.delete(focus.bucket); return n; });
     const el = refs.current[focus.bucket];
-    if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
   }, [focus]);
 
   const toggle = (b: TodayBucket) => setCollapsed(prev => {
@@ -48,19 +50,21 @@ export default function TodayTab({
     return n;
   });
 
-  const total = TODAY_BUCKET_ORDER.reduce((sum, b) => sum + buckets[b].length, 0);
+  const shownBuckets: typeof buckets = staleOnly ? { overdue: [], today: [], week: [], ongoing: [], stale: Object.values(buckets).flat().filter(t => isStaleTask(t)), later: [] } : buckets;
+  const total = TODAY_BUCKET_ORDER.reduce((sum, b) => sum + shownBuckets[b].length, 0);
   const nameOf = (id: string | null) => profiles.find(p => p.id === id)?.name_kr || '미배정';
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          {scope === 'team' ? '전체 팀' : '내 업무'} 미완료 <span className="font-semibold text-foreground tabular-nums">{total}</span>건
+          {scope === 'team' ? '전체 팀' : '내 업무'} 표시 업무 <span className="font-semibold text-foreground tabular-nums">{total}</span>건
         </p>
+        {staleOnly && <Button variant="ghost" className="min-h-11" onClick={onShowAll}>전체 묶음 보기</Button>}
         {isAdmin && (
           <div className="inline-flex rounded-lg border bg-card p-0.5" role="group" aria-label="표시 범위">
             {([['mine', '내 업무'], ['team', '전체 팀']] as const).map(([key, label]) => (
-              <button
+              <Button variant="ghost"
                 key={key}
                 type="button"
                 aria-pressed={scope === key}
@@ -71,18 +75,18 @@ export default function TodayTab({
                 )}
               >
                 {label}
-              </button>
+              </Button>
             ))}
           </div>
         )}
       </div>
 
       {total === 0 && (
-        <EmptyState icon={ListChecks} title="표시할 업무가 없습니다" description="미완료 업무가 없거나 필터 조건에 맞는 업무가 없습니다." />
+        <p className="py-12 text-center text-sm text-muted-foreground">표시할 미완료 업무가 없습니다.</p>
       )}
 
       {TODAY_BUCKET_ORDER.map(bucket => {
-        const items = buckets[bucket];
+        const items = shownBuckets[bucket];
         if (items.length === 0) return null;
         const isCollapsed = collapsed.has(bucket);
         const limit = limits[bucket] ?? PAGE;
@@ -91,20 +95,20 @@ export default function TodayTab({
           <section
             key={bucket}
             ref={el => { refs.current[bucket] = el; }}
-            className="scroll-mt-20 overflow-hidden rounded-xl border bg-card"
+            className="scroll-mt-20 overflow-hidden border-b bg-background"
             aria-label={TODAY_BUCKET_LABELS[bucket]}
           >
-            <button
+            <Button variant="ghost"
               type="button"
               onClick={() => toggle(bucket)}
               aria-expanded={!isCollapsed}
-              className="flex min-h-11 w-full items-center gap-2 px-3 text-left hover:bg-muted/40"
+              className="flex min-h-11 w-full justify-start items-center gap-2 px-3 text-left hover:bg-muted/40"
             >
               {isCollapsed ? <ChevronRight className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
               <span className={cn('text-sm font-semibold', bucket === 'overdue' && 'text-destructive')}>{TODAY_BUCKET_LABELS[bucket]}</span>
               <span className="text-xs tabular-nums text-muted-foreground">{items.length}</span>
               {isStaleBucket && <span className="ml-auto text-xs text-muted-foreground">{STALE_DAYS}일 넘게 변경 없음</span>}
-            </button>
+            </Button>
 
             {!isCollapsed && (
               <ul className="divide-y border-t">
@@ -114,26 +118,26 @@ export default function TodayTab({
                   const stale = isStaleTask(task);
                   return (
                     <li key={task.id} className="flex flex-col gap-2 px-3 py-2 md:flex-row md:items-center md:gap-3 md:py-1.5">
-                      <button
+                      <Button variant="ghost"
                         type="button"
                         onClick={() => onOpen(task)}
-                        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 text-left md:min-h-8 md:flex-row md:items-center md:justify-start md:gap-3"
+                        className="flex h-auto min-h-11 min-w-0 flex-1 flex-col items-start whitespace-normal justify-center gap-0.5 text-left md:min-h-8 md:flex-row md:items-center md:justify-start md:gap-3"
                       >
-                        <span className="truncate text-sm font-medium md:flex-1">{task.title}</span>
-                        <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground md:contents">
-                          <span className="shrink-0 truncate md:w-20">{nameOf(task.assignee_id)}</span>
+                        <span className="min-w-0 w-full truncate text-sm font-medium md:w-auto md:flex-1">{task.title}</span>
+                        <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground md:contents">
+                          <span className="max-w-20 truncate md:w-20">{nameOf(task.assignee_id)}</span>
                           <span className="flex min-w-0 items-center gap-1.5 md:w-28">
                             {cat ? (
                               <>
-                                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: cat.color }} />
+                                <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
                                 <span className="truncate">{cat.name}</span>
                               </>
                             ) : <span className="truncate">미분류</span>}
                           </span>
-                          {stale && !isStaleBucket && <span className="shrink-0 md:hidden">· {STALE_DAYS}일 넘게 변경 없음</span>}
-                          {isStaleBucket && <span className="shrink-0 md:w-24">{dueLabel(task).text}</span>}
+                          {stale && !isStaleBucket && <span className="text-[11px] md:inline">· {STALE_DAYS}일 넘게 변경 없음</span>}
+                          {isStaleBucket && <span className="max-w-24 truncate md:w-24">{dueLabel(task).text}</span>}
                         </span>
-                      </button>
+                      </Button>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
                         <DueDateButton
@@ -174,13 +178,13 @@ export default function TodayTab({
                 })}
                 {items.length > limit && (
                   <li>
-                    <button
+                    <Button variant="ghost"
                       type="button"
                       onClick={() => setLimits(l => ({ ...l, [bucket]: limit + PAGE }))}
                       className="min-h-11 w-full px-3 text-xs font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
                     >
                       {items.length - limit}건 더 보기
-                    </button>
+                    </Button>
                   </li>
                 )}
               </ul>

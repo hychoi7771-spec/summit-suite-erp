@@ -13,7 +13,7 @@ export const ARCHIVE_PAGE_SIZE = 50;
 export async function fetchAllTaskRows(build: (q: any) => any = q => q, columns = '*'): Promise<any[]> {
   const all: any[] = [];
   let total: number | null = null;
-  for (let guard = 0; guard < 200; guard++) {
+  while (true) {
     const base = (supabase as any).from('tasks').select(columns, total === null ? { count: 'exact' } : undefined);
     const { data, error, count } = await build(base).order('id', { ascending: true }).range(all.length, all.length + PAGE - 1);
     if (error) throw error;
@@ -63,22 +63,16 @@ export function fetchDoneOverlappingRange(viewStart: Date, viewEnd: Date) {
   const createdAfter = addDays(new Date(viewStart.getFullYear(), viewStart.getMonth(), viewStart.getDate()), -2).toISOString();
   return fetchAllTaskRows(q => q
     .eq('status', 'done')
-    .or(`start_date.lte.${e},and(start_date.is.null,created_at.lt.${createdBefore})`)
-    .or(`due_date.gte.${s},and(due_date.is.null,start_date.gte.${s2}),and(due_date.is.null,start_date.is.null,created_at.gte.${createdAfter})`));
+    .or(`and(or(start_date.lte.${e},and(start_date.is.null,created_at.lt.${createdBefore})),or(due_date.gte.${s},and(due_date.is.null,start_date.gte.${s2}),and(due_date.is.null,start_date.is.null,created_at.gte.${createdAfter})))`));
 }
 
-/**
- * 제목·설명 검색용 PostgREST or 필터. 검색어는 그대로의 글자로만 찾는다.
- * - LIKE 와일드카드(% _)와 백슬래시는 이스케이프한다.
- * - 값을 큰따옴표로 감싸 쉼표·괄호·마침표가 필터 문법으로 해석되지 않게 한다.
- * - PostgREST가 *를 %로 바꾸므로 *는 한 글자 와일드카드(_)로 낮춘다(글자 그대로의 *도 포함해 찾는다).
- */
+/** 모든 특수문자를 글자 그대로 찾는 대소문자 무시 검색. 사용자 정규식은 실행하지 않는다. */
 export function buildTaskSearchFilter(raw: string): string | null {
   const term = String(raw || '').trim().slice(0, 100);
   if (!term) return null;
-  const like = term.replace(/[\\%_]/g, m => `\\${m}`).replace(/\*/g, '_');
-  const quoted = `"%${like.replace(/[\\"]/g, m => `\\${m}`)}%"`;
-  return `title.ilike.${quoted},description.ilike.${quoted}`;
+  const literal = term.replace(/[.*+?^${}()|[\]\\]/g, m => `\\${m}`);
+  const quoted = `"${literal.replace(/[\\"]/g, m => `\\${m}`)}"`;
+  return `title.imatch.${quoted},description.imatch.${quoted}`;
 }
 
 export interface ArchiveParams {
@@ -92,26 +86,41 @@ export interface ArchiveParams {
   search: string;
 }
 
-/** 완료 보관함: 서버 페이지네이션 50건 + 정확한 전체 건수 */
-export async function fetchArchivePage(p: ArchiveParams): Promise<{ rows: any[]; total: number }> {
-  let q: any = supabase.from('tasks').select('*', { count: 'exact' }).eq('status', 'done' as any);
+function archiveFilter(q: any, p: ArchiveParams) {
+  q = q.eq('status', 'done');
   if (/^\d{4}-\d{2}$/.test(p.month)) {
     const [y, m] = p.month.split('-').map(Number);
-    q = q.gte('updated_at', new Date(y, m - 1, 1).toISOString()).lt('updated_at', new Date(y, m, 1).toISOString());
+    if (m >= 1 && m <= 12) q = q.gte('updated_at', new Date(y, m - 1, 1).toISOString()).lt('updated_at', new Date(y, m, 1).toISOString());
   }
   if (p.assignee === '__unassigned__') q = q.is('assignee_id', null);
   else if (p.assignee !== 'all') q = q.eq('assignee_id', p.assignee);
   if (p.category === '__none__') q = q.is('category_id', null);
   else if (p.category !== 'all') q = q.eq('category_id', p.category);
   const search = buildTaskSearchFilter(p.search);
-  if (search) q = q.or(search);
-  const from = p.page * ARCHIVE_PAGE_SIZE;
-  const { data, error, count } = await q
-    .order('updated_at', { ascending: false })
-    .order('id', { ascending: false })
-    .range(from, from + ARCHIVE_PAGE_SIZE - 1);
+  return search ? q.or(search) : q;
+}
+
+export async function fetchArchiveCount(p: ArchiveParams): Promise<number> {
+  const { count, error } = await archiveFilter(supabase.from('tasks').select('id', { count: 'exact', head: true }), p);
   if (error) throw error;
-  return { rows: data || [], total: count ?? 0 };
+  return count ?? 0;
+}
+
+/** 완료 보관함: 응답 제한이 50보다 작아도 받은 만큼 이어 읽어 한 쪽을 채운다. */
+export async function fetchArchivePage(p: ArchiveParams): Promise<{ rows: any[]; total: number; changed?: boolean }> {
+  const total = await fetchArchiveCount(p);
+  const from = Math.max(0, p.page) * ARCHIVE_PAGE_SIZE;
+  const rows: any[] = [];
+  const size = Math.min(ARCHIVE_PAGE_SIZE, Math.max(0, total - from));
+  while (rows.length < size) {
+    const { data, error } = await archiveFilter(supabase.from('tasks').select('*'), p)
+      .order('updated_at', { ascending: false }).order('id', { ascending: false })
+      .range(from + rows.length, from + size - 1);
+    if (error) throw error;
+    if (!data?.length) break;
+    rows.push(...data);
+  }
+  return { rows, total, changed: false };
 }
 
 export type ReportDateField = 'created_at' | 'due_date' | 'start_date' | 'updated_at';
@@ -121,9 +130,9 @@ export function fetchTasksForReport(field: ReportDateField, from: string, to: st
   const isTimestamp = field === 'created_at' || field === 'updated_at';
   return fetchAllTaskRows(q => {
     let r = q;
-    if (from) r = r.gte(field, isTimestamp ? `${from}T00:00:00+00:00` : from);
+    if (from) r = r.gte(field, isTimestamp ? new Date(`${from}T00:00:00`).toISOString() : from);
     if (to) r = isTimestamp
-      ? r.lt(field, `${format(addDays(new Date(`${to}T00:00:00`), 1), 'yyyy-MM-dd')}T00:00:00+00:00`)
+      ? r.lt(field, addDays(new Date(`${to}T00:00:00`), 1).toISOString())
       : r.lte(field, to);
     return r;
   });

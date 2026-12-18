@@ -44,3 +44,9 @@
 - [x] Add two-tone SVG navigation badges and selection feedback.
 - [x] Add shared button SVG click feedback and reduced-motion support.
 - [x] Verify isolated SVG rendering, button actions, reduced motion and successful build; authenticated page integration remains unverified without an active session.
+# SHFoodHub season 2, phase 1 (draft only)
+- [x] Finish frontend-only task loading, realtime row updates, exact counts and paginated historical views.
+- [x] Finish Today, board and archive layouts, filters, repeat hint and centralized menu visibility.
+- [x] Verify 74 unit tests, authenticated administrator/staff read flows, 1,358-row Excel export, 390px Today/archive, automatic typecheck/build and independent review; fix both review findings.
+- [x] Report changed files, checked and unverified items; do not publish. Existing app data was not touched; draft-only example rows/accounts were used during verification.
+- Remaining verification (not implementation): actual production-scale latency; repeat execution, design/promotion registration and drag/delete persistence after the final refinements were not rerun because they write data.

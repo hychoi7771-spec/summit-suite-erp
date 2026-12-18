@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { runDueTemplates } from '@/lib/taskTemplates';
 import { applyTaskChange, localDateISO, STATUS_LABELS } from '@/lib/taskBuckets';
-import { fetchDoneTotal, fetchLiveTasks } from '@/lib/taskQueries';
+import { fetchAllTaskRows, fetchArchiveCount, fetchDoneTotal, fetchLiveTasks } from '@/lib/taskQueries';
 import type { TaskCategory } from '@/components/tasks/types';
 
 const LIVE_KEY = ['tasks', 'live'];
@@ -20,6 +20,7 @@ async function fetchMeta() {
   ]);
   if (profRes.error) throw profRes.error;
   if (catRes.error) throw catRes.error;
+  if (prodRes.error) throw prodRes.error;
   return {
     profiles: profRes.data || [],
     categories: (catRes.data || []) as TaskCategory[],
@@ -38,7 +39,7 @@ export function useTasksData() {
   const { toast } = useToast();
   const qc = useQueryClient();
 
-  const live = useQuery({ queryKey: LIVE_KEY, queryFn: fetchLiveTasks, staleTime: 60_000 });
+  const live = useQuery({ queryKey: LIVE_KEY, queryFn: fetchLiveTasks, staleTime: 60_000, refetchOnWindowFocus: false });
   const meta = useQuery({ queryKey: META_KEY, queryFn: fetchMeta, staleTime: 60_000 });
   const doneTotal = useQuery({ queryKey: DONE_TOTAL_KEY, queryFn: fetchDoneTotal, staleTime: 60_000 });
 
@@ -63,17 +64,45 @@ export function useTasksData() {
     setLive(prev => applyTaskChange(prev, { eventType: 'DELETE', old: { id } }));
   }, [setLive]);
 
+  /** 실시간 행만 모든 열린/캐시된 화면에 반영한다. 전체/기간 목록을 재조회하지 않는다. */
+  const patchRealtime = useCallback((payload: any) => {
+    setLive(prev => applyTaskChange(prev, { eventType: payload.eventType, new: payload.new, old: payload.old }));
+    const id = payload.eventType === 'DELETE' ? payload.old?.id : payload.new?.id;
+    if (!id) return;
+    const deleted = payload.eventType === 'DELETE';
+    for (const query of qc.getQueryCache().findAll({ queryKey: ['tasks'] })) {
+      const kind = query.queryKey[1];
+      if (kind === 'archive') {
+        const params = query.queryKey[2] as Parameters<typeof fetchArchiveCount>[0];
+        qc.setQueryData(query.queryKey, (prev: any) => {
+          if (!prev) return prev;
+          const rows = deleted
+            ? prev.rows.filter((t: any) => t.id !== id)
+            : prev.rows.map((t: any) => t.id === id ? { ...t, ...payload.new } : t).filter((t: any) => t.status === 'done');
+          return { ...prev, rows, changed: true };
+        });
+        // 정확한 건수만 읽는다. 페이지 경계가 달라진 것은 사용자가 새로고침한다.
+        fetchArchiveCount(params).then(total => qc.setQueryData(query.queryKey, (prev: any) => prev ? { ...prev, total } : prev)).catch(() => {});
+      } else if (kind === 'range' || kind === 'report') {
+        qc.setQueryData<any[]>(query.queryKey, prev => {
+          if (!prev) return prev;
+          return applyTaskChange(prev, { eventType: payload.eventType, new: payload.new, old: payload.old });
+        });
+      }
+    }
+    qc.invalidateQueries({ queryKey: DONE_TOTAL_KEY });
+  }, [setLive, qc]);
+
   // 실시간: 바뀐 행만 반영
   useEffect(() => {
     const channel = supabase
       .channel('tasks-page-sync')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, (payload: any) => {
-        setLive(prev => applyTaskChange(prev, { eventType: payload.eventType, new: payload.new, old: payload.old }));
-        refreshServerViews();
+        patchRealtime(payload);
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [setLive, refreshServerViews]);
+  }, [patchRealtime]);
 
   // 예약 업무: 시작일이 되면 '할 일'로 자동 전환
   const promotedRef = useRef<Set<string>>(new Set());
@@ -101,19 +130,21 @@ export function useTasksData() {
   // 반복 템플릿: 오늘 생성 대상 자동 등록 (화면 진입 시 1회)
   const templatesRanRef = useRef(false);
   useEffect(() => {
-    if (!tasks || templatesRanRef.current) return;
+    if (!tasks || !profile?.id || templatesRanRef.current) return;
     templatesRanRef.current = true;
     (async () => {
       try {
+        const since = new Date().toISOString();
         const created = await runDueTemplates(profile?.id);
         if (created > 0) {
           toast({ title: '반복 업무 자동 생성', description: `${created}건의 업무가 템플릿에서 생성되었습니다.` });
-          live.refetch();
+          const generated = await fetchAllTaskRows(q => q.gte('created_at', since));
+          for (const row of generated || []) upsertLocal(row);
         }
       } catch { /* noop */ }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks]);
+  }, [tasks, profile?.id]);
 
   /**
    * 한 건 수정. 화면에 먼저 반영하고, 실패하거나 권한이 없어 반영되지 않으면 되돌린다.
@@ -157,9 +188,9 @@ export function useTasksData() {
   }, [updateTask, toast]);
 
   const deleteTask = useCallback(async (taskId: string) => {
-    const { error } = await supabase.from('tasks').delete().eq('id', taskId);
-    if (error) {
-      toast({ title: '삭제 실패', description: error.message, variant: 'destructive' });
+    const { data: removed, error } = await supabase.from('tasks').delete().eq('id', taskId).select('id');
+    if (error || !removed?.length) {
+      toast({ title: '삭제 실패', description: error?.message || '삭제 권한이 없습니다.', variant: 'destructive' });
       return false;
     }
     removeLocal(taskId);

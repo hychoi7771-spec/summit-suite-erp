@@ -1,7 +1,9 @@
+import { Button } from '@/components/ui/button';
+import { isStaleTask } from '@/lib/taskBuckets';
 import { Card, CardContent } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Pencil, Trash2, ChevronLeft, ChevronRight, Calendar, Palette, FolderKanban, FileText } from 'lucide-react';
+import { Pencil, Trash2, ChevronLeft, ChevronRight, Calendar, Palette, FolderKanban, FileText, Flag } from 'lucide-react';
 import type { TaskCategory } from './types';
 
 interface TaskBoardCardProps {
@@ -49,30 +51,31 @@ export default function TaskBoardCard({
       onClick={onClick}
       className={`group relative transition-all cursor-grab active:cursor-grabbing overflow-hidden ${isDesign ? 'border-l-2 border-l-primary' : ''} ${isOverdue ? 'border-l-2 border-l-destructive' : ''}`}
     >
-      {category && <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: category.color }} />}
-      <CardContent className={toggles.compact ? 'p-2 pl-3 space-y-1' : 'p-3 pl-3.5 space-y-2'}>
+      {category && <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary/30" />}
+      <CardContent className={toggles.compact ? 'p-2 pl-3 space-y-1' : 'p-3 pl-4 space-y-2'}>
         <div className="flex items-start justify-between gap-1">
           <div className="flex items-center gap-1.5 flex-1 min-w-0">
-            {task.priority === 'urgent' && <span className="text-xs shrink-0">🔴</span>}
-            {task.priority === 'high' && <span className="text-xs shrink-0">🟠</span>}
-            {category?.icon && <span className="text-xs shrink-0" title={category.name}>{category.icon}</span>}
+            {task.priority === 'urgent' && <Flag className="h-3.5 w-3.5 text-foreground shrink-0" aria-label="긴급" />}
+            {task.priority === 'high' && <Flag className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-label="높음" />}
+
             {isDesign && <Palette className="h-3.5 w-3.5 text-primary shrink-0" />}
             <p className="text-sm font-medium leading-snug truncate">{task.title}</p>
           </div>
           <div className="flex items-center gap-0.5 shrink-0">
             {canEdit && (
               <>
-                <button onClick={(e) => onEdit(task, e)} className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="수정">
+                <Button variant="ghost" onClick={(e) => onEdit(task, e)} size="icon" className="h-11 w-11 md:h-8 md:w-8 p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="수정">
                   <Pencil className="h-3 w-3" />
-                </button>
-                <button onClick={(e) => onDelete(task.id, e)} className="p-1 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors" title="삭제">
+                </Button>
+                <Button variant="ghost" onClick={(e) => onDelete(task.id, e)} size="icon" className="h-11 w-11 md:h-8 md:w-8 p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="삭제">
                   <Trash2 className="h-3 w-3" />
-                </button>
+                </Button>
               </>
             )}
           </div>
         </div>
 
+        {isStaleTask(task) && <p className="text-xs text-muted-foreground">30일 넘게 변경 없음</p>}
         {!toggles.compact && task.description && (
           <p className="text-[11px] text-muted-foreground line-clamp-2">{task.description}</p>
         )}
@@ -130,26 +133,26 @@ export default function TaskBoardCard({
           )}
           <div className="flex items-center gap-1">
             {currentStatusIdx > 0 && (
-              <button
+              <Button variant="ghost"
                 onClick={(e) => onQuickStatusChange(task.id, task.status, 'prev', e)}
-                className="p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                size="icon" className="h-11 w-11 md:h-8 md:w-8 p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                 title={statusLabels[statusOrder[currentStatusIdx - 1]]}
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
-            {currentStatusIdx < statusOrder.length - 1 && (
-              <button
+            {currentStatusIdx >= 0 && currentStatusIdx < statusOrder.length - 1 && (
+              <Button variant="ghost"
                 onClick={(e) => onQuickStatusChange(task.id, task.status, 'next', e)}
-                className={`p-0.5 rounded transition-colors ${
+                size="icon" className={`h-11 w-11 md:h-8 md:w-8 p-0.5 rounded transition-colors ${
                   currentStatusIdx === statusOrder.length - 2
-                    ? 'hover:bg-emerald-100 dark:hover:bg-emerald-900/30 text-emerald-600 hover:text-emerald-700'
+                    ? 'hover:bg-muted text-primary hover:text-foreground'
                     : 'hover:bg-muted text-muted-foreground hover:text-foreground'
                 }`}
                 title={statusLabels[statusOrder[currentStatusIdx + 1]]}
               >
                 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
             {isOngoingTask(task) && task.status !== 'done' ? (
               <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-primary/10 text-primary border-primary/20">
@@ -168,9 +171,9 @@ export default function TaskBoardCard({
                 variant={daysLeft < 0 ? 'destructive' : 'outline'}
                 className={`text-[10px] px-1.5 py-0 ${
                   daysLeft === 0
-                    ? 'bg-blue-500 text-white border-blue-500 hover:bg-blue-500'
+                    ? 'bg-primary/10 text-foreground border-primary/30'
                     : daysLeft > 0 && daysLeft <= 3
-                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                    ? 'bg-muted text-muted-foreground border-border'
                     : ''
                 }`}
               >

@@ -24,7 +24,7 @@ interface Props {
 }
 
 const chipClass = (active: boolean) => cn(
-  'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors md:min-h-8',
+  'inline-flex shrink-0 min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors md:min-h-8',
   active ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card text-muted-foreground hover:border-primary/50',
 );
 
@@ -59,14 +59,14 @@ export default function TaskFilters({
             className="h-11 pl-9 pr-11 text-sm md:h-10"
           />
           {f.search && (
-            <button
+            <Button variant="ghost"
               type="button"
               onClick={() => f.setSearch('')}
               className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground md:h-10"
               aria-label="검색 지우기"
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           )}
         </div>
         {showPanel && (
@@ -89,7 +89,7 @@ export default function TaskFilters({
       {showPanel && f.chips.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           {f.chips.map(chip => (
-            <button
+            <Button variant="ghost"
               key={chip.key}
               type="button"
               onClick={chip.onRemove}
@@ -98,16 +98,16 @@ export default function TaskFilters({
             >
               {chip.label}
               <X className="h-3.5 w-3.5 text-muted-foreground" />
-            </button>
+            </Button>
           ))}
-          <button type="button" onClick={f.clearAll} className="min-h-11 px-2 text-xs text-muted-foreground underline-offset-4 hover:underline md:min-h-8">
+          <Button variant="ghost" type="button" onClick={f.clearAll} className="min-h-11 px-2 text-xs text-muted-foreground underline-offset-4 hover:underline md:min-h-8">
             모두 해제
-          </button>
+          </Button>
         </div>
       )}
 
       {showPanel && open && (
-        <div className="space-y-4 rounded-xl border bg-card p-4">
+        <div className="space-y-4 border-y bg-background py-4">
           <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-muted-foreground">카테고리</h3>
@@ -117,42 +117,42 @@ export default function TaskFilters({
                 </Button>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={chipClass(f.category === 'all')} onClick={() => f.setCategory('all')}>전체</button>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              <Button variant="ghost" type="button" className={chipClass(f.category === 'all')} onClick={() => f.setCategory('all')}>전체</Button>
               {categories.map(cat => (
-                <button
+                <Button variant="ghost"
                   key={cat.id}
                   type="button"
                   className={chipClass(f.category === cat.id)}
                   onClick={() => f.setCategory(f.category === cat.id ? 'all' : cat.id)}
                 >
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: cat.color }} />
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
                   {cat.name}
-                  <span className="tabular-nums text-muted-foreground">{countCat(cat.id)}</span>
-                </button>
+
+                </Button>
               ))}
               {countCat(null) > 0 && (
-                <button type="button" className={chipClass(f.category === '__none__')} onClick={() => f.setCategory(f.category === '__none__' ? 'all' : '__none__')}>
-                  미분류 <span className="tabular-nums text-muted-foreground">{countCat(null)}</span>
-                </button>
+                <Button variant="ghost" type="button" className={chipClass(f.category === '__none__')} onClick={() => f.setCategory(f.category === '__none__' ? 'all' : '__none__')}>
+                  미분류
+                </Button>
               )}
             </div>
-            <p className="text-[11px] text-muted-foreground">숫자는 미완료 업무 기준입니다.</p>
+
           </section>
 
           <section className="space-y-2">
             <h3 className="text-xs font-semibold text-muted-foreground">담당자</h3>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={chipClass(f.assignee === 'all')} onClick={() => f.setAssignee('all')}>전체 담당자</button>
+              <Button variant="ghost" type="button" className={chipClass(f.assignee === 'all')} onClick={() => f.setAssignee('all')}>전체 담당자</Button>
               {assigneeIds.map(id => (
-                <button key={id} type="button" className={chipClass(f.assignee === id)} onClick={() => f.setAssignee(f.assignee === id ? 'all' : id)}>
+                <Button variant="ghost" key={id} type="button" className={chipClass(f.assignee === id)} onClick={() => f.setAssignee(f.assignee === id ? 'all' : id)}>
                   {profiles.find(p => p.id === id)?.name_kr || '이름 없음'}
-                </button>
+                </Button>
               ))}
               {unassigned > 0 && (
-                <button type="button" className={chipClass(f.assignee === '__unassigned__')} onClick={() => f.setAssignee(f.assignee === '__unassigned__' ? 'all' : '__unassigned__')}>
-                  미배정 <span className="tabular-nums text-muted-foreground">{unassigned}</span>
-                </button>
+                <Button variant="ghost" type="button" className={chipClass(f.assignee === '__unassigned__')} onClick={() => f.setAssignee(f.assignee === '__unassigned__' ? 'all' : '__unassigned__')}>
+                  미배정
+                </Button>
               )}
             </div>
           </section>

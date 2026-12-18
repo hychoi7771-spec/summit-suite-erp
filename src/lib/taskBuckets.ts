@@ -141,3 +141,9 @@ export function applyTaskChange(
   next[idx] = { ...list[idx], ...row };
   return next;
 }
+
+/** 기존 업무 수정·삭제 규칙: 대표·총괄이사 또는 해당 담당자만 가능 */
+export function canManageTask(task: { assignee_id?: string | null } | null, profileId: string | null | undefined, role: string | null | undefined) {
+  if (!task) return false;
+  return role === 'ceo' || role === 'general_director' || (!!profileId && task.assignee_id === profileId);
+}

@@ -150,7 +150,7 @@ export default function TaskTemplateDialog({ profiles, categories, onSuccess, op
   return (
     <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="gap-2 shrink-0">
+        <Button variant="outline" className="h-11 gap-2 shrink-0 md:h-10">
           <Repeat className="h-4 w-4" />템플릿 · 반복
         </Button>
       </DialogTrigger>
