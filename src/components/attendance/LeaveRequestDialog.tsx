@@ -12,7 +12,7 @@ import { differenceInCalendarDays } from 'date-fns';
 import { notifyUsers, notifyAdmins } from '@/lib/notifications';
 import { eachDayOfInterval, format } from 'date-fns';
 import { isNonWorkingDay, loadCompanyHolidays } from '@/lib/holidays';
-import { canEditPendingRequest } from '@/lib/approvalPermissions';
+import { canEditLeaveRequest } from '@/lib/approvalPermissions';
 import type { Tables } from '@/integrations/supabase/types';
 
 interface LeaveRequestDialogProps {
@@ -65,7 +65,7 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated, request }: L
     anniv.setFullYear(anniv.getFullYear() + 1);
     return new Date() < anniv;
   })();
-  const LEAVE_TYPES = isSubYear ? LEAVE_TYPES_SUB_YEAR : LEAVE_TYPES_FULL;
+  const LEAVE_TYPES = request ? [{ value: 'monthly', label: '월차 (1일)' }, ...LEAVE_TYPES_FULL] : isSubYear ? LEAVE_TYPES_SUB_YEAR : LEAVE_TYPES_FULL;
   const defaultType = isSubYear ? 'monthly' : 'annual';
 
   const [form, setForm] = useState({
@@ -114,7 +114,7 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated, request }: L
 
   const handleSubmit = async () => {
     if (!profile) return;
-    if (request && !canEditPendingRequest(request.user_id, profile.id, request.status)) return;
+    if (request && !canEditLeaveRequest(userRole, request.user_id, profile.id, request.status)) return;
     if (!form.start_date || !form.end_date) {
       toast({ title: '기간을 입력해주세요', variant: 'destructive' });
       return;
@@ -147,7 +147,7 @@ export function LeaveRequestDialog({ open, onOpenChange, onCreated, request }: L
         days,
         reason: reasonWithNote || null,
         half_day_period: halfDayPeriod,
-      }).eq('id', request.id).eq('status', 'pending').select('id').single();
+      }).eq('id', request.id).eq('status', request.status).select('id').single();
       setSubmitting(false);
       if (error) {
         toast({ title: '수정 실패', description: '승인 상태가 변경되었거나 저장할 수 없습니다. 새로 확인해주세요.', variant: 'destructive' });

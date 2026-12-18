@@ -1,4 +1,7 @@
 # Vendor settlement and tax invoices
+# CEO leave management
+- [x] Allow CEO editing of own and staff pending/approved leave while preserving staff pending-only rules; verified role-simulated CEO UI with an actual general-director session, approved edit persistence, calendar/approval synchronization, cancellation closure and one-day usage restoration. Temporary records removed; direct CEO-account login not exercised.
+
 - [x] Add tax amounts and invoice status without backfilling existing expenses; verify staff registration/edit/toggle-off/read-back, supply-only items, administrator-only confirmation enforced by database, approval while requested, persisted issued time and requester notification, A4 and CSV tax breakdown, desktop/mobile display, 19 focused tests and successful build. Temporary data and privileges removed.
 
 # Expense PDF scanning

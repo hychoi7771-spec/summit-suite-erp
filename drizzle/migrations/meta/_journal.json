@@ -113,6 +113,20 @@
       "when": 1797563248993,
       "tag": "0015_allow_submitter_tax_invoice_confirmation",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797564596752,
+      "tag": "0016_sync_managed_leave_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797564905640,
+      "tag": "0017_avoid_leave_cancel_calendar_recursion",
+      "breakpoints": true
     }
   ]
 }

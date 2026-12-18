@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, Fragment } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { findActiveLeaveBalance, isMonthlyLeavePeriod, leaveExpiryNotice } from '@/lib/leaveCycle';
-import { canEditPendingRequest } from '@/lib/approvalPermissions';
+import { canEditLeaveRequest, canCancelLeaveRequest } from '@/lib/approvalPermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -229,23 +229,15 @@ export default function Attendance() {
 
   const cancelMyRequest = async (id: string) => {
     // 휴가 신청 정보 가져오기 (연결된 결재/캘린더 함께 정리하기 위함)
-    const { data: req } = await supabase.from('leave_requests')
+    const { data: req, error: readError } = await supabase.from('leave_requests')
       .select('id, user_id, approval_id, calendar_event_id, status').eq('id', id).maybeSingle();
+    if (readError || !req || !canCancelLeaveRequest(isAdmin, req.user_id, profile?.id, req.status)) return;
 
     const { error } = await supabase.from('leave_requests')
-      .update({ status: 'cancelled' }).eq('id', id);
+      .update({ status: 'cancelled' }).eq('id', id).eq('status', req.status).select('id').single();
     if (error) { toast({ title: '취소 실패', description: error.message, variant: 'destructive' }); return; }
 
-    // 연결된 결재가 살아있으면 반려 처리하여 재신청 흐름이 꼬이지 않도록 함
-    if (req?.approval_id) {
-      await supabase.from('approvals')
-        .update({ status: 'rejected', rejected_reason: '신청자 취소', rejected_at: new Date().toISOString() })
-        .eq('id', req.approval_id);
-      await supabase.from('approval_steps')
-        .update({ status: 'rejected', acted_at: new Date().toISOString(), comment: '신청자 취소' })
-        .eq('approval_id', req.approval_id)
-        .eq('status', 'pending');
-    }
+    // 연결된 결재와 캘린더는 데이터베이스에서 함께 취소 처리한다.
     if (req?.user_id) await recalcUser(req.user_id);
     toast({ title: '신청이 취소되었습니다' });
     fetchData();
@@ -441,6 +433,7 @@ export default function Attendance() {
             onYearChange={setYear}
             myProfileId={profile?.id}
             isAdmin={isAdmin}
+            userRole={userRole}
             onCancel={cancelMyRequest}
             onEdit={req => { setEditRequest(req); setShowRequest(true); }}
             onDelete={isAdmin ? deleteRequest : undefined}
@@ -558,7 +551,7 @@ const ROLE_LABEL: Record<string, string> = {
 
 function TeamLeaveTable({
   balances, allBalances = [], profiles, userRoles, requests, year, onYearChange, myProfileId,
-  isAdmin, onCancel, onDelete, onEdit,
+  isAdmin, userRole, onCancel, onDelete, onEdit,
 }: {
   balances: any[];
   allBalances?: any[];
@@ -569,6 +562,7 @@ function TeamLeaveTable({
   onYearChange: (y: number) => void;
   myProfileId?: string;
   isAdmin?: boolean;
+  userRole?: string | null;
   onCancel?: (id: string) => void;
   onDelete?: (req: any) => void;
   onEdit?: (req: any) => void;
@@ -765,9 +759,7 @@ function TeamLeaveTable({
                   {r.list.length === 0 ? (
                     <p className="text-xs text-muted-foreground text-center py-3">해당 회계연도 신청내역이 없습니다.</p>
                   ) : r.list.map(req => {
-                    const canCancelOwn = onCancel && req.user_id === myProfileId && req.status === 'pending';
-                    const canAdminCancel = onCancel && isAdmin && (req.status === 'approved' || req.status === 'pending');
-                    const canCancel = canCancelOwn || canAdminCancel;
+                    const canCancel = onCancel && canCancelLeaveRequest(Boolean(isAdmin), req.user_id, myProfileId, req.status);
                     const cancelLabel = req.status === 'approved' ? '승인 취소' : '취소';
                     return (
                     <div key={req.id} className="flex flex-wrap items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-xs">
@@ -784,7 +776,7 @@ function TeamLeaveTable({
                       <Badge variant="outline" className={STATUS_STYLE[req.status] ?? ''}>{STATUS_LABEL[req.status] ?? req.status}</Badge>
                       {req.reason && <span className="text-muted-foreground truncate max-w-[160px] sm:max-w-[220px]">· {req.reason}</span>}
                       <span className="ml-auto flex items-center gap-1">
-                        {onEdit && canEditPendingRequest(req.user_id, myProfileId, req.status) && <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onEdit(req)}><Pencil className="h-3 w-3 mr-1" />수정</Button>}
+                        {onEdit && canEditLeaveRequest(userRole, req.user_id, myProfileId, req.status) && <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onEdit(req)}><Pencil className="h-3 w-3 mr-1" />수정</Button>}
                         {canCancel && (
                           <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onCancel!(req.id)}>{cancelLabel}</Button>
                         )}
