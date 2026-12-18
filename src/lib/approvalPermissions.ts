@@ -24,3 +24,5 @@ export const canCancelLeaveRequest = (
   (isManager && (status === 'pending' || status === 'approved')) ||
   canEditPendingRequest(requesterId, currentProfileId, status)
 ));
+export const canRejectLeaveRequest = (role: string | null | undefined, status: string | null | undefined) =>
+  role === 'ceo' && (status === 'pending' || status === 'approved');

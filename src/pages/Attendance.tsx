@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, Fragment } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { findActiveLeaveBalance, isMonthlyLeavePeriod, leaveExpiryNotice } from '@/lib/leaveCycle';
-import { canEditLeaveRequest, canCancelLeaveRequest } from '@/lib/approvalPermissions';
+import { canEditLeaveRequest, canCancelLeaveRequest, canRejectLeaveRequest } from '@/lib/approvalPermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -55,7 +55,7 @@ export default function Attendance() {
   const { profile, userRole, isManager } = useAuth();
   const { toast } = useToast();
   // 실장(managing_director)도 인사/근태 관리자: 휴가 신청 승인·수정·삭제 가능
-  const isAdmin = isManager || userRole === 'managing_director';
+  const isAdmin = userRole === 'ceo' || isManager || userRole === 'managing_director';
   // 연차/월차 적립·사용일수 확정 수정 권한: 총괄이사(최하용)·대표만
   const isBalanceAdmin = userRole === 'general_director' || userRole === 'ceo';
 
@@ -244,22 +244,26 @@ export default function Attendance() {
   };
 
   const deleteRequest = async (req: any) => {
-    // approval_steps는 approval_id ON DELETE CASCADE → approvals 삭제 시 자동 처리
-    if (req.approval_id) {
-      const { error: appErr } = await supabase.from('approvals').delete().eq('id', req.approval_id);
-      if (appErr) { toast({ title: '결재 삭제 실패', description: appErr.message, variant: 'destructive' }); return; }
-    }
-    if (req.calendar_event_id) {
-      await supabase.from('calendar_events').delete().eq('id', req.calendar_event_id);
-    }
-    const { error } = await supabase.from('leave_requests').delete().eq('id', req.id);
+    if (!isAdmin) return;
+    const { error } = await supabase.rpc('manage_staff_leave', {
+      _request_id: req.id, _action: 'delete', _expected_status: req.status,
+    });
     if (error) { toast({ title: '삭제 실패', description: error.message, variant: 'destructive' }); return; }
-    await recalcUser(req.user_id);
     toast({ title: '휴가 신청이 삭제되었습니다' });
     fetchData();
   };
 
   
+  const rejectRequest = async (req: any) => {
+    if (!canRejectLeaveRequest(userRole, req.status)) return;
+    const { error } = await supabase.rpc('manage_staff_leave', {
+      _request_id: req.id, _action: 'reject', _expected_status: req.status,
+    });
+    if (error) { toast({ title: '반려 실패', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: '휴가 신청이 반려되었습니다' });
+    fetchData();
+  };
+
   const pendingCount = requests.filter(r => r.status === 'pending').length;
 
   return (
@@ -437,6 +441,7 @@ export default function Attendance() {
             onCancel={cancelMyRequest}
             onEdit={req => { setEditRequest(req); setShowRequest(true); }}
             onDelete={isAdmin ? deleteRequest : undefined}
+            onReject={userRole === 'ceo' ? rejectRequest : undefined}
           />
 
         </TabsContent>
@@ -551,7 +556,7 @@ const ROLE_LABEL: Record<string, string> = {
 
 function TeamLeaveTable({
   balances, allBalances = [], profiles, userRoles, requests, year, onYearChange, myProfileId,
-  isAdmin, userRole, onCancel, onDelete, onEdit,
+  isAdmin, userRole, onCancel, onDelete, onEdit, onReject,
 }: {
   balances: any[];
   allBalances?: any[];
@@ -565,6 +570,7 @@ function TeamLeaveTable({
   userRole?: string | null;
   onCancel?: (id: string) => void;
   onDelete?: (req: any) => void;
+  onReject?: (req: any) => void;
   onEdit?: (req: any) => void;
 }) {
 
@@ -780,10 +786,25 @@ function TeamLeaveTable({
                         {canCancel && (
                           <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onCancel!(req.id)}>{cancelLabel}</Button>
                         )}
+                        {onReject && canRejectLeaveRequest(userRole, req.status) && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild><Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-destructive">반려</Button></AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>휴가 신청 반려</AlertDialogTitle>
+                                <AlertDialogDescription>{r.profile.name_kr}님의 휴가 신청을 반려합니다. 승인된 일정은 제거되고 사용일수는 복원됩니다.</AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>취소</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => onReject(req)}>반려</AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
                         {isAdmin && onDelete && (
                           <AlertDialog>
                             <AlertDialogTrigger asChild>
-                              <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive">
+                              <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive" aria-label="휴가 신청 삭제">
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
                             </AlertDialogTrigger>

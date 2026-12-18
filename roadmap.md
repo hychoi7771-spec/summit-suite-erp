@@ -1,3 +1,6 @@
+# Current CEO leave request
+- [x] Verified other-employee leave rejection, cancellation and atomic deletion through a temporary CEO-role account; linked approvals/calendar and three days of usage restored, 51 tests passed, build OK, clean review. Temporary records and privileges removed; direct CEO-account login not exercised.
+
 # Vendor settlement and tax invoices
 # CEO leave management
 - [x] Allow CEO editing of own and staff pending/approved leave while preserving staff pending-only rules; verified role-simulated CEO UI with an actual general-director session, approved edit persistence, calendar/approval synchronization, cancellation closure and one-day usage restoration. Temporary records removed; direct CEO-account login not exercised.

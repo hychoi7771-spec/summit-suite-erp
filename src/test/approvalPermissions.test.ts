@@ -1,8 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { canEditPendingRequest, canEditLeaveRequest, canCancelLeaveRequest } from '@/lib/approvalPermissions';
+import { canEditPendingRequest, canEditLeaveRequest, canCancelLeaveRequest, canRejectLeaveRequest } from '@/lib/approvalPermissions';
 import { canEditExpense } from '@/lib/expensePermissions';
 
 describe('author editing before approval', () => {
+  it('대표는 모든 직원의 대기·승인된 휴가를 반려한다', () => {
+    expect(canRejectLeaveRequest('ceo', 'pending')).toBe(true);
+    expect(canRejectLeaveRequest('ceo', 'approved')).toBe(true);
+    expect(canRejectLeaveRequest('staff', 'approved')).toBe(false);
+    expect(canRejectLeaveRequest('general_director', 'pending')).toBe(false);
+    expect(canRejectLeaveRequest('ceo', 'cancelled')).toBe(false);
+    expect(canRejectLeaveRequest('ceo', 'rejected')).toBe(false);
+  });
   it('대표를 포함한 관리자는 승인 취소할 수 있고 일반 직원은 본인 대기 신청만 취소한다', () => {
     expect(canCancelLeaveRequest(true, 'staff', 'ceo', 'approved')).toBe(true);
     expect(canCancelLeaveRequest(true, 'ceo', 'ceo', 'approved')).toBe(true);

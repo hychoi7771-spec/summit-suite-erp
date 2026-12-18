@@ -2877,6 +2877,10 @@ export type Database = {
         Args: { t: Database["public"]["Enums"]["leave_type"] }
         Returns: string
       }
+      manage_staff_leave: {
+        Args: { _action: string; _expected_status: string; _request_id: string }
+        Returns: undefined
+      }
       profile_is_director: { Args: { _profile_id: string }; Returns: boolean }
       recalc_leave_grant: {
         Args: { _profile_id: string; _today?: string }

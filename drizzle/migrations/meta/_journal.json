@@ -134,6 +134,13 @@
       "when": 1797565045790,
       "tag": "0018_allow_linked_leave_manager_cancel_closure",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797565166356,
+      "tag": "0019_manage_staff_leave_rejection_and_deletion",
+      "breakpoints": true
     }
   ]
 }
