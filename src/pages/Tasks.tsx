@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { Archive, CalendarDays, FolderKanban, GanttChartSquare, LayoutList, ListTodo, Sun } from 'lucide-react';
+import { Archive, CalendarDays, FolderKanban, GanttChartSquare, LayoutList, ListTodo, Sun, Users } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { PageSkeleton } from '@/components/shared/PageSkeleton';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,9 +24,15 @@ import BoardTab from '@/components/tasks/BoardTab';
 import ArchiveTab from '@/components/tasks/ArchiveTab';
 import { CalendarTab, GanttTab } from '@/components/tasks/PeriodTabs';
 import { resolveTaskTab } from '@/lib/taskTabs';
+import WeeklyMeetingTab from '@/components/tasks/WeeklyMeetingTab';
+import { parseWeekParam } from '@/lib/weeklyMeeting';
+import { fetchTaskById } from '@/lib/taskQueries';
+import { templatePrefillFromTask, type TemplatePrefill } from '@/lib/taskRepeat';
+import { useToast } from '@/hooks/use-toast';
 
 export default function Tasks() {
   const { profile, userRole } = useAuth();
+  const { toast } = useToast();
   const isAdmin = userRole === 'ceo' || userRole === 'general_director';
   const data = useTasksData();
   const { tasks, profiles, categories, products } = data;
@@ -46,6 +52,16 @@ export default function Tasks() {
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [editingTask, setEditingTask] = useState<any>(null);
   const [focus, setFocus] = useState<{ bucket: TodayBucket; at: number } | null>(null);
+  const [templatePrefill, setTemplatePrefill] = useState<TemplatePrefill | null>(null);
+  const weekStart = useMemo(() => parseWeekParam(searchParams.get('week')), [searchParams]);
+
+  /** 업무 내용을 채운 채로 기존 템플릿·반복 창을 연다. 저장은 사용자가 한다. */
+  const makeRepeat = useCallback((task: any) => {
+    setSelectedTask(null);
+    setEditingTask(null);
+    setTemplatePrefill(templatePrefillFromTask(task));
+    setTemplateOpen(true);
+  }, []);
 
   // 수정/삭제는 본인 담당 업무 또는 관리자(대표/총괄이사)만 가능
   const canEditTask = useCallback(
@@ -70,6 +86,25 @@ export default function Tasks() {
 
   const openTask = (task: any) => (task.is_design_request ? setSelectedDesignTask(task) : setEditingTask(task));
   const openDetail = (task: any) => (task.is_design_request ? setSelectedDesignTask(task) : setSelectedTask(task));
+
+  // 알림에서 들어온 ?task= 링크: 해당 업무를 열고 주소에서 지운다
+  const taskParam = searchParams.get('task');
+  useEffect(() => {
+    if (!taskParam || data.loading) return;
+    let cancelled = false;
+    (async () => {
+      let row = tasks.find(t => t.id === taskParam) || null;
+      if (!row) {
+        try { row = await fetchTaskById(taskParam); } catch { row = null; }
+      }
+      if (cancelled) return;
+      if (row) openDetail(row);
+      else toast({ title: '업무를 찾을 수 없습니다', description: '삭제되었거나 볼 수 없는 업무입니다.' });
+      setParam('task', null);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskParam, data.loading]);
 
   const handleDelete = async (taskId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -109,7 +144,7 @@ export default function Tasks() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <TaskExportDialog profiles={profiles} categories={categories} />
-            <TaskTemplateDialog profiles={profiles} categories={categories} onSuccess={data.reload} open={templateOpen} onOpenChange={setTemplateOpen} />
+            <TaskTemplateDialog profiles={profiles} categories={categories} onSuccess={data.reload} open={templateOpen} onOpenChange={setTemplateOpen} prefill={templatePrefill} onPrefillUsed={() => setTemplatePrefill(null)} />
             <DesignRequestDialog profiles={profiles} onSuccess={data.reload} />
             <TaskCreateDialog
               open={taskDialogOpen}
@@ -136,7 +171,7 @@ export default function Tasks() {
         onSelect={bucket => { setActiveTab('today'); setParam('bucket', bucket); setFocus({ bucket, at: Date.now() }); }}
       />
 
-      <TaskFilters
+      {activeTab !== 'weekly' && <TaskFilters
         filters={filters}
         activeTasks={activeTasks}
         categories={categories}
@@ -145,7 +180,7 @@ export default function Tasks() {
         onManageCategories={() => setManageCategoriesOpen(true)}
         showPanel={activeTab !== 'archive'}
         searchPlaceholder={activeTab === 'archive' ? '완료 업무 제목·설명 검색' : undefined}
-      />
+      />}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
@@ -156,6 +191,7 @@ export default function Tasks() {
               ['list', '리스트', LayoutList],
               ['calendar', '캘린더', CalendarDays],
               ['gantt', '간트', GanttChartSquare],
+              ['weekly', '주간회의', Users],
               ['archive', '완료 보관함', Archive],
             ] as const).map(([value, label, Icon]) => (
               <TabsTrigger key={value} value={value} className="min-h-11 shrink-0 gap-1.5 px-2 text-xs md:min-h-9 md:px-3 md:text-sm">
@@ -180,6 +216,7 @@ export default function Tasks() {
             focus={focus}
             staleOnly={searchParams.get('bucket') === 'stale'}
             onShowAll={() => setParam('bucket', null)}
+            onMakeRepeat={makeRepeat}
           />
         </TabsContent>
 
@@ -194,9 +231,10 @@ export default function Tasks() {
             onOpen={openTask}
             onEdit={(task, e) => { e?.stopPropagation(); setEditingTask(task); }}
             onDelete={handleDelete}
-            onMove={(task, status: TaskStatus) => data.updateTask(task, { status })}
+            onMove={(task, status: TaskStatus) => data.updateTask(task, { status }, { field: 'status', oldValue: task.status, newValue: status })}
             onQuickStatus={(task, status: TaskStatus) => data.changeStatus(task, status)}
             onOpenArchive={() => setActiveTab('archive')}
+            onMakeRepeat={makeRepeat}
           />
         </TabsContent>
 
@@ -223,6 +261,21 @@ export default function Tasks() {
         <TabsContent value="gantt" className="mt-4">
           {activeTab === 'gantt' && (
             <GanttTab liveTasks={tasks} matches={filters.matches} onTaskClick={openDetail} profiles={profiles} categories={categories} />
+          )}
+        </TabsContent>
+
+        <TabsContent value="weekly" className="mt-4">
+          {activeTab === 'weekly' && (
+            <WeeklyMeetingTab
+              liveTasks={tasks}
+              profiles={profiles}
+              categories={categories}
+              isAdmin={isAdmin}
+              profileId={profile?.id}
+              weekStart={weekStart}
+              onWeekChange={v => setParam('week', v)}
+              onTaskClick={openDetail}
+            />
           )}
         </TabsContent>
 
@@ -260,6 +313,7 @@ export default function Tasks() {
         open={!!selectedTask}
         onOpenChange={open => !open && setSelectedTask(null)}
         onUpdate={row => { if (row) { data.upsertLocal(row); setSelectedTask(row); data.refreshServerViews(); } }}
+        onMakeRepeat={makeRepeat}
       />
 
       <TaskEditDialog
@@ -272,6 +326,7 @@ export default function Tasks() {
         onSaved={row => { data.upsertLocal(row); data.refreshServerViews(); }}
         onShowDetail={setSelectedTask}
         onDelete={handleDelete}
+        onMakeRepeat={makeRepeat}
       />
 
       <CategoryManageDialog

@@ -3,7 +3,7 @@ import { isStaleTask } from '@/lib/taskBuckets';
 import { Card, CardContent } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Pencil, Trash2, ChevronLeft, ChevronRight, Calendar, Palette, FolderKanban, FileText, Flag } from 'lucide-react';
+import { Pencil, Repeat, Trash2, ChevronLeft, ChevronRight, Calendar, Palette, FolderKanban, FileText, Flag } from 'lucide-react';
 import type { TaskCategory } from './types';
 
 interface TaskBoardCardProps {
@@ -22,6 +22,8 @@ interface TaskBoardCardProps {
   statusOrder: string[];
   statusLabels: Record<string, string>;
   canEdit: boolean;
+  /** 이 업무 내용으로 반복 템플릿 창을 연다 */
+  onMakeRepeat?: (task: any) => void;
 }
 
 export default function TaskBoardCard({
@@ -40,6 +42,7 @@ export default function TaskBoardCard({
   statusOrder,
   statusLabels,
   canEdit,
+  onMakeRepeat,
 }: TaskBoardCardProps) {
   const isDesign = task.is_design_request;
   const daysLeft = getDaysLeft(task.due_date);
@@ -62,6 +65,11 @@ export default function TaskBoardCard({
             <p className="text-sm font-medium leading-snug truncate">{task.title}</p>
           </div>
           <div className="flex items-center gap-0.5 shrink-0">
+            {onMakeRepeat && !isDesign && (
+              <Button variant="ghost" onClick={(e) => { e.stopPropagation(); onMakeRepeat(task); }} size="icon" className="h-11 w-11 md:h-8 md:w-8 p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="반복 업무로 만들기" aria-label="반복 업무로 만들기">
+                <Repeat className="h-3 w-3" />
+              </Button>
+            )}
             {canEdit && (
               <>
                 <Button variant="ghost" onClick={(e) => onEdit(task, e)} size="icon" className="h-11 w-11 md:h-8 md:w-8 p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="수정">

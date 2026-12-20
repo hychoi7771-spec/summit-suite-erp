@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { MessageSquare, Link2, History, Send, X, Plus, Calendar, User, Pencil, Trash2, Check } from 'lucide-react';
+import { MessageSquare, Link2, History, Send, X, Plus, Calendar, User, Pencil, Trash2, Check, Repeat } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -25,9 +25,11 @@ interface TaskDetailDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUpdate: (row?: any) => void;
+  /** 이 업무 내용으로 반복 템플릿 창을 연다 */
+  onMakeRepeat?: (task: any) => void;
 }
 
-export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpenChange, onUpdate }: TaskDetailDialogProps) {
+export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpenChange, onUpdate, onMakeRepeat }: TaskDetailDialogProps) {
   const { profile, userRole } = useAuth();
   const { toast } = useToast();
   const isAdmin = userRole === 'ceo' || userRole === 'general_director';
@@ -281,6 +283,11 @@ export default function TaskDetailDialog({ task, profiles, allTasks, open, onOpe
               </Select>
               <StatusBadge status={task.priority} />
               {task.project_name && <Badge variant="outline" className="text-xs">{task.project_name}</Badge>}
+              {onMakeRepeat && !task.is_design_request && (
+                <Button type="button" variant="ghost" size="sm" className="h-11 gap-1.5 text-xs text-muted-foreground md:h-7" onClick={() => onMakeRepeat(task)}>
+                  <Repeat className="h-3.5 w-3.5" />반복 업무로 만들기
+                </Button>
+              )}
             </div>
             <DialogTitle className="text-lg">{task.title}</DialogTitle>
             {task.description && <p className="text-sm text-muted-foreground">{task.description}</p>}

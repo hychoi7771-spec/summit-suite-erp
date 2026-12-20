@@ -17,3 +17,5 @@
 - Task views separate live work (unfinished plus recently updated completed work) from paginated historical queries; realtime changes patch individual rows instead of reloading the live list.
 - Task filters and tab selection preserve existing URL parameters; historical archive/report queries use exact counts, stable unique ordering and actual returned page sizes to avoid truncation.
 - Optional navigation is controlled centrally without removing routes; presentation must never change account permissions or historical records.
+- Template options that have no column are stored as reserved tags on the template and stripped when tasks are generated; this avoids schema changes while keeping generated tasks clean.
+- Notification reads and writes are always scoped to the signed-in user id in the query itself, with badge numbers from count queries; RLS alone is not relied on because administrators may delete across users.

@@ -217,3 +217,21 @@ svg.button-burst {
   .nav-glyph, .nav-glyph-symbol, .nav-glyph-spark { animation: none !important; transform: none !important; }
   svg.button-burst { display: none; animation-duration: 1ms; }
 }
+
+/* 주간회의 인쇄·PDF 저장 보기 (A4 세로) */
+.weekly-print-root { display: none; }
+@media print {
+  body.print-weekly > *:not(.weekly-print-root) { display: none !important; }
+  body.print-weekly { background: #fff; }
+  body.print-weekly .weekly-print-root { display: block; page: weekly; color: #111; font-size: 10.5pt; line-height: 1.45; }
+  .weekly-print-root h1 { font-size: 16pt; font-weight: 700; margin: 0 0 4pt; }
+  .weekly-print-root h2 { font-size: 12.5pt; font-weight: 700; margin: 0 0 2pt; }
+  .weekly-print-root h3 { font-size: 10.5pt; font-weight: 600; margin: 8pt 0 2pt; }
+  .weekly-print-sub { color: #555; font-size: 9.5pt; margin: 0; }
+  .weekly-print-person { border-top: 1pt solid #999; margin-top: 12pt; padding-top: 8pt; }
+  .weekly-print-block { break-inside: avoid; }
+  .weekly-print-root ul { list-style: none; margin: 0; padding: 0; }
+  .weekly-print-root li { display: flex; justify-content: space-between; gap: 12pt; border-bottom: 0.5pt solid #ddd; padding: 2pt 0; break-inside: avoid; }
+  .weekly-print-meta { color: #555; flex-shrink: 0; font-size: 9pt; text-align: right; }
+}
+@page weekly { size: A4 portrait; margin: 14mm; }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Repeat, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -21,11 +21,12 @@ interface Props {
   onSaved: (row: any) => void;
   onShowDetail: (task: any) => void;
   onDelete: (taskId: string, e: React.MouseEvent) => Promise<void>;
+  onMakeRepeat: (task: any) => void;
 }
 
 const blank = { title: '', description: '', priority: 'medium', assignee_id: '', start_date: '', due_date: '', project_name: '', category_id: '', due_mode: 'date' as 'date' | 'ongoing' };
 
-export default function TaskEditDialog({ task, canEdit, tasks, profiles, categories, onClose, onSaved, onShowDetail, onDelete }: Props) {
+export default function TaskEditDialog({ task, canEdit, tasks, profiles, categories, onClose, onSaved, onShowDetail, onDelete, onMakeRepeat }: Props) {
   const { toast } = useToast();
   const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
@@ -159,6 +160,9 @@ export default function TaskEditDialog({ task, canEdit, tasks, profiles, categor
           </Button>
           {canEdit && <Button onClick={save} disabled={!form.title || saving} className="flex-1">수정 완료</Button>}
         </div>
+        <Button variant="ghost" className="min-h-11 w-full gap-2 text-muted-foreground md:min-h-9" onClick={() => { const t = task; onClose(); onMakeRepeat(t); }}>
+          <Repeat className="h-4 w-4" />반복 업무로 만들기
+        </Button>
         {!canEdit && (
           <p className="mt-1 text-center text-[11px] text-muted-foreground">본인 담당 업무 또는 관리자만 수정·삭제할 수 있습니다.</p>
         )}

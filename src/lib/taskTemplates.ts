@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { isNonWorkingDay, loadCompanyHolidays } from '@/lib/holidays';
 
 export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly';
 
@@ -30,24 +31,58 @@ export const RECURRENCE_LABEL: Record<Recurrence, string> = {
 
 export const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 
+/**
+ * 매일 반복에서 주말·휴무일을 건너뛰는 옵션. 새 컬럼 없이 템플릿의 tags에 예약 표시로 저장하고,
+ * 생성되는 업무의 tags에는 넣지 않는다.
+ */
+export const SKIP_OFFDAYS_TAG = '휴무일 제외';
+
+export const skipsOffDays = (tpl: Pick<TaskTemplate, 'tags' | 'recurrence'>) =>
+  tpl.recurrence === 'daily' && Array.isArray(tpl.tags) && tpl.tags.includes(SKIP_OFFDAYS_TAG);
+
+export const withSkipOffDays = (tags: string[] | null | undefined, on: boolean) => {
+  const base = (tags || []).filter(t => t !== SKIP_OFFDAYS_TAG);
+  return on ? [...base, SKIP_OFFDAYS_TAG] : base;
+};
+
+type OffDayCheck = (d: Date) => boolean;
+
+/** 반복 규칙만으로 그 날짜가 생성일인지(최근 생성일·사용 여부는 보지 않는다) */
+function matchesRule(tpl: TaskTemplate, day: Date, isOffDay: OffDayCheck): boolean {
+  if (tpl.recurrence === 'daily') return !(skipsOffDays(tpl) && isOffDay(day));
+  if (tpl.recurrence === 'weekly') return (tpl.weekdays || []).includes(day.getDay());
+  if (tpl.recurrence === 'monthly') {
+    const lastDay = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+    return day.getDate() === Math.min(tpl.month_day || 1, lastDay);
+  }
+  return false;
+}
+
 const toISO = (d: Date) => {
   const t = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
   return t.toISOString().slice(0, 10);
 };
 
 /** 오늘 이 템플릿으로 업무를 생성해야 하는지 판단 */
-export function isDueToday(tpl: TaskTemplate, today = new Date()): boolean {
+export function isDueToday(tpl: TaskTemplate, today = new Date(), isOffDay: OffDayCheck = isNonWorkingDay): boolean {
   if (!tpl.is_active || tpl.recurrence === 'none') return false;
-  const todayISO = toISO(today);
-  if (tpl.last_generated_date === todayISO) return false;
-  if (tpl.recurrence === 'daily') return true;
-  if (tpl.recurrence === 'weekly') return (tpl.weekdays || []).includes(today.getDay());
-  if (tpl.recurrence === 'monthly') {
-    const day = tpl.month_day || 1;
-    const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-    return today.getDate() === Math.min(day, lastDay);
+  if (tpl.last_generated_date === toISO(today)) return false;
+  return matchesRule(tpl, today, isOffDay);
+}
+
+/**
+ * 다음 생성 예정일(yyyy-MM-dd). 꺼져 있거나 수동 템플릿이면 null.
+ * 실제 생성은 만든 사람이 업무 화면을 연 날에만 일어난다.
+ */
+export function nextRunDate(tpl: TaskTemplate, today = new Date(), isOffDay: OffDayCheck = isNonWorkingDay): string | null {
+  if (!tpl.is_active || tpl.recurrence === 'none') return null;
+  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (tpl.last_generated_date === toISO(day)) day.setDate(day.getDate() + 1);
+  for (let i = 0; i < 400; i++) {
+    if (matchesRule(tpl, day, isOffDay)) return toISO(day);
+    day.setDate(day.getDate() + 1);
   }
-  return false;
+  return null;
 }
 
 export function buildTaskRow(tpl: TaskTemplate, fallbackAssignee?: string | null) {
@@ -61,7 +96,7 @@ export function buildTaskRow(tpl: TaskTemplate, fallbackAssignee?: string | null
     assignee_id: tpl.assignee_id || fallbackAssignee || null,
     start_date: toISO(today),
     due_date: toISO(due),
-    tags: tpl.tags && tpl.tags.length ? tpl.tags : [],
+    tags: withSkipOffDays(tpl.tags, false),
     project_name: tpl.project_name || null,
     category_id: tpl.category_id || null,
     status: 'todo' as any,
@@ -78,7 +113,10 @@ export async function runDueTemplates(profileId?: string | null): Promise<number
     .eq('is_active', true);
   if (error || !data) return 0;
 
-  const due = (data as unknown as TaskTemplate[]).filter(t => isDueToday(t));
+  const templates = data as unknown as TaskTemplate[];
+  // 휴무일 제외 옵션이 있을 때만 사내 휴무일을 읽는다
+  if (templates.some(skipsOffDays)) await loadCompanyHolidays();
+  const due = templates.filter(t => isDueToday(t));
   if (!due.length) return 0;
 
   const todayISO = toISO(new Date());

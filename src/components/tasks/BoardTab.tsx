@@ -24,10 +24,11 @@ interface Props {
   onMove: (task: any, status: TaskStatus) => void;
   onQuickStatus: (task: any, status: TaskStatus) => void;
   onOpenArchive: () => void;
+  onMakeRepeat: (task: any) => void;
 }
 
 export default function BoardTab({
-  tasks, profiles, categories, toggles, doneTotal, canEdit, onOpen, onEdit, onDelete, onMove, onQuickStatus, onOpenArchive,
+  tasks, profiles, categories, toggles, doneTotal, canEdit, onOpen, onEdit, onDelete, onMove, onQuickStatus, onOpenArchive, onMakeRepeat,
 }: Props) {
   const handleDragEnd = (result: DropResult) => {
     const { destination, source, draggableId } = result;
@@ -89,6 +90,7 @@ export default function BoardTab({
                                 statusOrder={STATUS_ORDER}
                                 statusLabels={STATUS_LABELS}
                                 canEdit={canEdit(task)}
+                                onMakeRepeat={onMakeRepeat}
                               />
                             </div>
                           )}

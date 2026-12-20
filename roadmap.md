@@ -50,3 +50,10 @@
 - [x] Verify 74 unit tests, authenticated administrator/staff read flows, 1,358-row Excel export, 390px Today/archive, automatic typecheck/build and independent review; fix both review findings.
 - [x] Report changed files, checked and unverified items; do not publish. Existing app data was not touched; draft-only example rows/accounts were used during verification.
 - Remaining verification (not implementation): actual production-scale latency; repeat execution, design/promotion registration and drag/delete persistence after the final refinements were not rerun because they write data.
+
+# SHFoodHub season 2, phase 2 (draft only)
+- [x] Repeat work: "반복 업무로 만들기" on board cards, Today rows and task dialogs opens the template dialog prefilled without saving; frequently repeated suggestions (90 days, 5+ same title, top 5, paginated); next/last generation dates, list toggle, creator-opens-screen notice, weekend/holiday skip for daily templates stored as a reserved template tag (no new column).
+- [x] Notifications: type tabs, grouping within the loaded range, exact count badges (99+), confirmed tab/group mark-read limited to the signed-in user, navigation to the related task/approval, admin notification rule for task creation in one tested function.
+- [x] Weekly meeting tab: per-assignee cards, Monday weeks, history-first completed counts with updated_at fallback label, admin-only team view, A4 print view, 390px stacking.
+- [x] Verified with 118 unit tests, build OK, signed-in "[예시]" administrator and staff sessions on desktop and 390px; both review findings fixed. Example rows and accounts removed afterwards. Not published.
+- Not verified: production-scale data, real printer output, a template actually generating on a working day, drag-move history and approval deep link against real records.

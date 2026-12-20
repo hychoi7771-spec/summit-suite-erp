@@ -53,6 +53,7 @@ export function useTasksData() {
   const refreshServerViews = useCallback(() => {
     qc.invalidateQueries({ queryKey: ['tasks', 'archive'] });
     qc.invalidateQueries({ queryKey: ['tasks', 'range'] });
+    qc.invalidateQueries({ queryKey: ['tasks', 'weekly'] });
     qc.invalidateQueries({ queryKey: DONE_TOTAL_KEY });
   }, [qc]);
 
@@ -90,6 +91,7 @@ export function useTasksData() {
         });
       }
     }
+    qc.invalidateQueries({ queryKey: ['tasks', 'weekly'] });
     qc.invalidateQueries({ queryKey: DONE_TOTAL_KEY });
   }, [setLive, qc]);
 

@@ -1,14 +1,13 @@
-import { ReactNode, useState, useEffect } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { AppSidebar } from './AppSidebar';
 import { MobileTabBar } from './MobileTabBar';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Bell, Search, LogOut, Trash2, Settings, Eye } from 'lucide-react';
+import { Search, LogOut, Settings, Eye } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
 import { NoticePopupOnLogin } from '@/components/notices/NoticePopupOnLogin';
 import { PendingApprovalToast } from '@/components/approvals/PendingApprovalToast';
@@ -25,8 +24,6 @@ export function AppLayout({ children }: AppLayoutProps) {
   const canViewAsStaff =
     realRole === 'ceo' || realRole === 'general_director' || realRole === 'managing_director';
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const { open: paletteOpen, setOpen: setPaletteOpen } = useCommandPalette();
 
   const displayName = profile?.name_kr || profile?.name || '사용자';
@@ -44,53 +41,11 @@ export function AppLayout({ children }: AppLayoutProps) {
   const roleLabel = userRole ? roleLabels[userRole] || userRole : '사원';
 
   useEffect(() => {
-    fetchNotifications();
     // 사내 휴무일 캐시 로드(근태/캘린더에서 즉시 사용)
     import('@/lib/holidays').then(m => m.loadCompanyHolidays(true));
-
-    const channel = supabase
-      .channel('notifications-realtime')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, () => {
-        fetchNotifications();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
   }, []);
 
-  const fetchNotifications = async () => {
-    const { data } = await supabase
-      .from('notifications')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(10);
-    setNotifications(data || []);
-    setUnreadCount((data || []).filter((n: any) => !n.is_read).length);
-  };
-
   const isAdmin = userRole === 'ceo' || userRole === 'general_director';
-
-  const markAllRead = async () => {
-    const unreadIds = notifications.filter(n => !n.is_read).map(n => n.id);
-    if (unreadIds.length > 0) {
-      await supabase.from('notifications').update({ is_read: true }).in('id', unreadIds);
-      setNotifications(prev => prev.map(n => unreadIds.includes(n.id) ? { ...n, is_read: true } : n));
-      setUnreadCount(0);
-    }
-  };
-
-  const deleteNotification = async (id: string) => {
-    const { error } = await supabase.from('notifications').delete().eq('id', id);
-    if (!error) {
-      setNotifications(prev => prev.filter(n => n.id !== id));
-      setUnreadCount(prev => {
-        const deleted = notifications.find(n => n.id === id);
-        return deleted && !deleted.is_read ? prev - 1 : prev;
-      });
-    }
-  };
 
   return (
     <SidebarProvider>
@@ -131,56 +86,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               </button>
             </div>
             <div className="flex items-center gap-3">
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    className={`relative p-2.5 rounded-xl transition-all ${
-                      unreadCount > 0
-                        ? 'bg-primary/10 hover:bg-primary/15 ring-2 ring-primary/30 animate-pulse'
-                        : 'hover:bg-muted'
-                    }`}
-                    aria-label={unreadCount > 0 ? `읽지 않은 알림 ${unreadCount}개` : '알림'}
-                  >
-                    <Bell className={`h-6 w-6 ${unreadCount > 0 ? 'text-primary fill-primary/20' : 'text-muted-foreground'}`} />
-                    {unreadCount > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[11px] font-bold flex items-center justify-center shadow-md ring-2 ring-card">
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                      </span>
-                    )}
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-80 p-0" align="end">
-                  <div className="p-3 border-b border-border flex items-center justify-between">
-                    <p className="text-sm font-semibold">알림</p>
-                    {unreadCount > 0 && (
-                      <button onClick={markAllRead} className="text-xs text-primary hover:underline">
-                        모두 읽음
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-64 overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <p className="text-sm text-muted-foreground text-center py-6">알림이 없습니다</p>
-                    ) : (
-                      notifications.map(n => (
-                        <div key={n.id} className={`px-3 py-2.5 border-b border-border/50 last:border-0 ${!n.is_read ? 'bg-primary/5' : ''} group relative`}>
-                          <p className="text-xs font-medium pr-6">{n.title}</p>
-                          <p className="text-xs text-muted-foreground mt-0.5">{n.message}</p>
-                          <p className="text-[10px] text-muted-foreground mt-1">{new Date(n.created_at).toLocaleString('ko-KR')}</p>
-                          {isAdmin && (
-                            <button
-                              onClick={(e) => { e.stopPropagation(); deleteNotification(n.id); }}
-                              className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-all"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </PopoverContent>
-              </Popover>
+              <NotificationPanel isAdmin={isAdmin} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button className="flex items-center gap-2 hover:bg-muted rounded-lg px-2 py-1 transition-colors">

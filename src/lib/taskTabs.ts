@@ -1,4 +1,4 @@
-export const TASK_TABS = ['today', 'board', 'list', 'calendar', 'gantt', 'archive'] as const;
+export const TASK_TABS = ['today', 'board', 'list', 'calendar', 'gantt', 'weekly', 'archive'] as const;
 export type TaskTab = typeof TASK_TABS[number];
 
 export function resolveTaskTab(params: URLSearchParams): TaskTab {

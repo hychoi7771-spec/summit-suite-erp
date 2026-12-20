@@ -11,6 +11,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { notifyAdmins, notifyUser } from '@/lib/notifications';
+import { shouldNotifyAdminsOnTaskCreate } from '@/lib/taskNotifyRules';
 import { ONGOING_TAG, countSameTitle, localDateISO, type TaskStatus } from '@/lib/taskBuckets';
 import {
   PromotionSubForm, emptyPromotionSubForm, upsertPromotionForTask, resolveOrCreateChannel,
@@ -196,13 +197,22 @@ export default function TaskCreateDialog({ open, onOpenChange, tasks, profiles, 
         }
       }
 
-      await notifyAdmins(
-        finalStatus === 'scheduled' ? '새 예약 업무 등록' : '새 업무 등록',
-        `"${form.title}" 업무가 ${finalStatus === 'scheduled' ? `${form.start_date}에 예약` : '등록'}되었습니다.`,
-        'task',
-      );
+      const assigneeId = created?.assignee_id ?? (form.assignee_id || profile?.id || null);
+      if (shouldNotifyAdminsOnTaskCreate({
+        creatorId: profile?.id,
+        assigneeId,
+        priority: form.priority,
+        scheduled: finalStatus === 'scheduled',
+      })) {
+        await notifyAdmins(
+          finalStatus === 'scheduled' ? '새 예약 업무 등록' : '새 업무 등록',
+          `"${form.title}" 업무가 ${finalStatus === 'scheduled' ? `${form.start_date}에 예약` : '등록'}되었습니다.`,
+          'task',
+          inserted?.id,
+        );
+      }
       if (form.assignee_id && form.assignee_id !== profile?.id) {
-        await notifyUser(form.assignee_id, '업무 배정', `"${form.title}" 업무가 배정되었습니다.`, 'task');
+        await notifyUser(form.assignee_id, '업무 배정', `"${form.title}" 업무가 배정되었습니다.`, 'task', inserted?.id);
       }
       toast({ title: finalStatus === 'scheduled' ? '예약 업무 등록 완료' : '업무 등록 완료' });
       onCreated(created);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, ListChecks } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Repeat } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -28,10 +28,12 @@ interface Props {
   focus: { bucket: TodayBucket; at: number } | null;
   staleOnly: boolean;
   onShowAll: () => void;
+  /** 이 업무 내용으로 반복 템플릿 창을 연다 */
+  onMakeRepeat: (task: any) => void;
 }
 
 export default function TodayTab({
-  buckets, profiles, categories, isAdmin, scope, onScopeChange, canEdit, onOpen, onStatusChange, onDueChange, focus, staleOnly, onShowAll,
+  buckets, profiles, categories, isAdmin, scope, onScopeChange, canEdit, onOpen, onStatusChange, onDueChange, focus, staleOnly, onShowAll, onMakeRepeat,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Set<TodayBucket>>(() => new Set<TodayBucket>(['later']));
   const [limits, setLimits] = useState<Partial<Record<TodayBucket, number>>>({});
@@ -160,6 +162,19 @@ export default function TodayTab({
                           <span className="inline-flex h-8 w-[104px] shrink-0 items-center rounded-md bg-muted px-3 text-xs text-muted-foreground">
                             {STATUS_LABELS[task.status] || task.status}
                           </span>
+                        )}
+                        {!task.is_design_request && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-11 w-11 shrink-0 text-muted-foreground md:h-8 md:w-8"
+                            title="반복 업무로 만들기"
+                            aria-label={`${task.title} 반복 업무로 만들기`}
+                            onClick={() => onMakeRepeat(task)}
+                          >
+                            <Repeat className="h-3.5 w-3.5" />
+                          </Button>
                         )}
                         {isStaleBucket && editable && (
                           <Button
