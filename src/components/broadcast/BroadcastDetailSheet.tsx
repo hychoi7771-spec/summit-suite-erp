@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FolderOpen, ListPlus, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
+import { VisibilityButton } from './VisibilityButton';
 import { HiddenTag } from './HiddenTag';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -13,7 +12,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import {
-  BROADCAST_DOC_CATEGORIES, BroadcastDoc, BroadcastProject, formatBroadcastPrice, isSafeUrl,
+  BROADCAST_DOC_CATEGORIES, BroadcastDoc, BroadcastProject, VISIBILITY_HINT, formatBroadcastPrice, isSafeUrl,
 } from '@/lib/broadcast';
 import { BroadcastSchedule, formatScheduleTime, sortSchedules } from '@/lib/broadcastSchedule';
 import { PREP_CHANNEL } from './schedule/PrepFillDialog';
@@ -94,6 +93,27 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docs
                 </SheetDescription>
               </SheetHeader>
 
+              {canManage && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border/70 bg-card px-4 py-3">
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="text-sm font-semibold">
+                      공개 여부 <span className="font-medium text-muted-foreground">{project.is_visible ? '전체 공개' : '숨김'}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {project.is_visible ? `${VISIBILITY_HINT}.` : '연결된 일정·자료와 함께 관리자에게만 보입니다.'}
+                    </p>
+                  </div>
+                  {onUndoVisible && (
+                    <Button size="sm" variant="outline" className="h-7" onClick={onUndoVisible}><Undo2 className="h-4 w-4 mr-1.5" />되돌리기</Button>
+                  )}
+                  <VisibilityButton
+                    visible={project.is_visible}
+                    label={`${project.id} ${project.product} ${project.channel}`}
+                    onClick={() => onToggleVisible(project, !project.is_visible)}
+                  />
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-2">
                 {isSafeUrl(project.folder_url) && (
                   <Button asChild variant="outline" size="sm">
@@ -113,21 +133,6 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docs
                   </>
                 )}
               </div>
-
-              {canManage && (
-                <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-card px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <Label htmlFor="bd-visible" className="text-sm font-semibold">전체 공개</Label>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {project.is_visible ? '모든 직원에게 보입니다.' : '숨김 상태입니다. 연결된 일정·자료와 함께 관리자에게만 보입니다.'}
-                    </p>
-                  </div>
-                  {onUndoVisible && (
-                    <Button size="sm" variant="outline" onClick={onUndoVisible}><Undo2 className="h-4 w-4 mr-1.5" />되돌리기</Button>
-                  )}
-                  <Switch id="bd-visible" checked={project.is_visible} onCheckedChange={(v) => onToggleVisible(project, v)} />
-                </div>
-              )}
 
               <dl className="rounded-xl border border-border/70 bg-card px-4 py-1">
                 <Row label="법인">{project.corp}</Row>

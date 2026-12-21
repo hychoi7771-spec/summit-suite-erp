@@ -85,3 +85,47 @@ describe('홈쇼핑 방송 공개/숨김', () => {
     expect(visibilityChangeTargets(rows, true).map((r) => r.id)).toEqual(['B02', 'B03']);
   });
 });
+
+import { inProgressChannels, scheduleViewChannels, sameProductVisibilityTargets } from '@/lib/broadcast';
+
+describe('진행 중인 홈쇼핑사', () => {
+  const rows = [
+    { channel: '현대홈쇼핑', stage: '확인 필요' },
+    { channel: 'NS홈쇼핑', stage: '1 기획' },
+    { channel: '현대홈쇼핑', stage: '4 방송준비' },
+    { channel: 'NS홈쇼핑', stage: '3 거래개설·QA' },
+    { channel: 'CJ온스타일', stage: '2 제안' },
+    { channel: '공영홈쇼핑', stage: '보류·중단' },
+  ];
+
+  it('단계 3~6 방송 건이 하나라도 있는 채널만 진행 중으로 본다', () => {
+    expect(inProgressChannels(rows)).toEqual(['현대홈쇼핑', 'NS홈쇼핑']);
+    expect(inProgressChannels([{ channel: 'W쇼핑', stage: '5 방송' }, { channel: '홈앤쇼핑', stage: '6 사후관리' }])).toEqual(['W쇼핑', '홈앤쇼핑']);
+    expect(inProgressChannels([{ channel: 'W쇼핑', stage: '2 제안' }])).toEqual([]);
+  });
+
+  it('기본은 진행 중 채널, 전체를 고르면 모든 채널, 채널 필터가 있으면 그 채널이 우선', () => {
+    expect(scheduleViewChannels(rows, 'active')).toEqual(['현대홈쇼핑', 'NS홈쇼핑']);
+    expect(scheduleViewChannels(rows, 'all')).toEqual(['현대홈쇼핑', 'NS홈쇼핑', 'CJ온스타일', '공영홈쇼핑']);
+    expect(scheduleViewChannels(rows, 'active', 'CJ온스타일')).toEqual(['CJ온스타일']);
+  });
+
+  it('숨긴 건이 내려오지 않으면 그 채널은 계산에 들어가지 않는다', () => {
+    const staffRows = rows.filter((r) => r.channel !== '현대홈쇼핑');
+    expect(inProgressChannels(staffRows)).toEqual(['NS홈쇼핑']);
+  });
+});
+
+describe('상품 전체 공개 여부 대상', () => {
+  const items = [
+    { id: 'B01', product: '떡국떡', is_visible: true },
+    { id: 'B02', product: '떡국떡', is_visible: false },
+    { id: 'B03', product: '떡국떡', is_visible: true },
+    { id: 'B06', product: '김치', is_visible: true },
+  ];
+  it('같은 상품에서 상태가 실제로 바뀔 건만 고른다', () => {
+    expect(sameProductVisibilityTargets(items, items[0], false).map((x) => x.id)).toEqual(['B01', 'B03']);
+    expect(sameProductVisibilityTargets(items, items[1], true).map((x) => x.id)).toEqual(['B02']);
+    expect(sameProductVisibilityTargets(items, items[3], false).map((x) => x.id)).toEqual(['B06']);
+  });
+});

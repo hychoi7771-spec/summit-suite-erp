@@ -148,3 +148,33 @@ export function visibilityState(projects: Pick<BroadcastProject, 'is_visible'>[]
 export function visibilityChangeTargets<T extends Pick<BroadcastProject, 'is_visible'>>(projects: T[], visible: boolean): T[] {
   return projects.filter((p) => p.is_visible !== visible);
 }
+
+export const VISIBILITY_HINT = '숨기면 직원 계정에서 보이지 않습니다';
+
+/** 홈쇼핑사가 실제로 움직이고 있다고 보는 단계: 거래개설·QA부터 사후관리까지 */
+export const IN_PROGRESS_STAGES: readonly string[] = ['3 거래개설·QA', '4 방송준비', '5 방송', '6 사후관리'];
+
+/**
+ * 진행 중인 홈쇼핑사 = 위 단계의 방송 건이 하나라도 있는 채널.
+ * 공개 여부는 따지지 않고 받은 데이터로만 계산하므로, 일반 직원은 숨긴 건만 있는 채널을 알 수 없다.
+ */
+export function inProgressChannels(projects: Pick<BroadcastProject, 'channel' | 'stage'>[]): string[] {
+  return uniqueInOrder(projects.filter((p) => IN_PROGRESS_STAGES.includes(p.stage)).map((p) => p.channel));
+}
+
+/** 타임라인·캘린더에 보일 채널. 채널 필터로 직접 고른 채널이 가장 우선한다 */
+export function scheduleViewChannels(
+  projects: Pick<BroadcastProject, 'channel' | 'stage'>[],
+  scope: 'active' | 'all',
+  channelFilter?: string,
+): string[] {
+  if (channelFilter) return [channelFilter];
+  return scope === 'all' ? uniqueInOrder(projects.map((p) => p.channel)) : inProgressChannels(projects);
+}
+
+/** 같은 상품의 건 중 공개 여부가 실제로 바뀔 건. 한 건을 누른 뒤 상품 전체로 넓힐 때 쓴다 */
+export function sameProductVisibilityTargets<T extends Pick<BroadcastProject, 'product' | 'is_visible'>>(
+  projects: T[], project: T, visible: boolean,
+): T[] {
+  return visibilityChangeTargets(projects.filter((p) => p.product === project.product), visible);
+}

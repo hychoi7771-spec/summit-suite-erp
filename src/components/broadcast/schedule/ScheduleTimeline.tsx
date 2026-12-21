@@ -9,6 +9,7 @@ import {
 } from '@/lib/broadcastSchedule';
 import { ScheduleChip, readDrag } from './ScheduleChip';
 import { HiddenTag } from '../HiddenTag';
+import { VisibilityButton } from '../VisibilityButton';
 
 interface Props {
   projects: BroadcastProject[];
@@ -25,14 +26,17 @@ interface Props {
   onCreate: (defaults: { project_id: string; start_date: string }) => void;
   onMove: (id: string, newStart: string) => void;
   onOpenProject: (id: string) => void;
+  /** 관리자만: 방송 행의 숨기기 / 다시 보이기 */
+  onToggleVisibility?: (project: BroadcastProject) => void;
 }
 
 export function ScheduleTimeline({
-  projects, schedules, days, today, channels, compact, narrow, canManage, draggable, onEdit, onCreate, onMove, onOpenProject,
+  projects, schedules, days, today, channels, compact, narrow, canManage, draggable, onEdit, onCreate, onMove, onOpenProject, onToggleVisibility,
 }: Props) {
   const [over, setOver] = useState<string | null>(null);
   const columnWidth = compact ? '2.75rem' : '6.5rem';
-  const labelWidth = narrow ? '7.5rem' : '12rem';
+  // 상품명이 잘리지 않게 넉넉히 잡는다
+  const labelWidth = narrow ? '9.5rem' : '16rem';
 
   const drop = (e: React.DragEvent, day: string) => {
     e.preventDefault();
@@ -77,21 +81,30 @@ export function ScheduleTimeline({
           const rows = sortSchedules(schedules.filter((s) => s.project_id === p.id));
           return (
             <Fragment key={p.id}>
-              <div className="sticky left-0 z-10 bg-card px-3 py-2 border-b border-border/60">
+              <div className="sticky left-0 z-10 bg-card px-3 py-2 border-b border-border/60 space-y-1.5">
                 <button
                   type="button"
                   onClick={() => onOpenProject(p.id)}
                   aria-label={`${p.id} ${p.product} ${p.channel} 상세 보기`}
                   className="text-left w-full rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring -mx-1 px-1"
                 >
-                  <span className={cn('block text-sm font-semibold leading-snug', !p.is_visible && 'opacity-60')}>{p.product}</span>
-                  {!p.is_visible && <HiddenTag className="mt-0.5" />}
+                  <span className={cn('block text-sm font-semibold leading-snug break-words', !p.is_visible && 'opacity-60')}>{p.product}</span>
                   <span className="flex items-center gap-1.5 mt-0.5 text-xs">
                     <span className={cn('h-2.5 w-2.5 rounded-full shrink-0', tone.dot)} aria-hidden />
-                    <span className={cn('font-bold', tone.text)}>{channelShort(p.channel)}</span>
+                    <span className={cn('font-bold whitespace-nowrap', tone.text)}>{channelShort(p.channel)}</span>
                     <span className="text-muted-foreground truncate">{p.id}{p.broadcast_type ? ` · ${p.broadcast_type}` : ''}</span>
                   </span>
                 </button>
+                {canManage && onToggleVisibility && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!p.is_visible && <HiddenTag />}
+                    <VisibilityButton
+                      visible={p.is_visible}
+                      label={`${p.id} ${p.product} ${p.channel}`}
+                      onClick={() => onToggleVisibility(p)}
+                    />
+                  </div>
+                )}
               </div>
               {days.map((day) => {
                 const key = `${p.id}|${day}`;

@@ -12,7 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
-import { BroadcastProject } from '@/lib/broadcast';
+import { BroadcastProject, VISIBILITY_HINT, scheduleViewChannels } from '@/lib/broadcast';
 import {
   BroadcastSchedule, channelShort, channelTone, ddayLabel, formatScheduleTime, sortSchedules, toDateString,
   undatedSchedules, upcomingSchedules,
@@ -30,12 +30,13 @@ interface Props {
   onCreate: (defaults: { project_id?: string; start_date?: string }) => void;
   onFill: () => void;
   onOpenProject: (id: string) => void;
+  onToggleVisibility: (project: BroadcastProject) => void;
 }
 
 const ALL = 'all';
 const NONE = 'none';
 
-export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill, onOpenProject }: Props) {
+export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill, onOpenProject, onToggleVisibility }: Props) {
   const [params, setParams] = useSearchParams();
   const isMobile = useIsMobile();
   const today = toDateString(new Date());
@@ -43,6 +44,8 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
 
   const mode = params.get('sv') === 'calendar' ? 'calendar' : 'timeline';
   const range = params.get('range') === 'month' ? 'month' : 'week';
+  /** 타임라인·캘린더에 보일 홈쇼핑사 범위. 기본은 진행 중인 곳만 */
+  const scope = params.get('scope') === 'all' ? 'all' : 'active';
   const filters = { channel: params.get('channel') ?? '', corp: params.get('corp') ?? '', assignee: params.get('assignee') ?? '' };
   const setParam = (key: string, value: string | null) =>
     setParams((prev) => {
@@ -69,11 +72,24 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
 
   const upcoming = useMemo(() => upcomingSchedules(visibleSchedules, today), [visibleSchedules, today]);
   const undated = useMemo(() => undatedSchedules(visibleSchedules), [visibleSchedules]);
+  // 다가오는 마감과 날짜 미정은 전 채널을 보이고, 타임라인·캘린더·범례만 아래 채널로 좁힌다
+  const viewChannels = useMemo(
+    () => scheduleViewChannels(projects, scope, filters.channel),
+    [projects, scope, filters.channel],
+  );
+  const viewProjects = useMemo(() => {
+    const shown = new Set(viewChannels);
+    return visibleProjects.filter((p) => shown.has(p.channel));
+  }, [visibleProjects, viewChannels]);
+  const viewSchedules = useMemo(() => {
+    const ids = new Set(viewProjects.map((p) => p.id));
+    return visibleSchedules.filter((s) => ids.has(s.project_id));
+  }, [visibleSchedules, viewProjects]);
   // 일정이 있는 방송을 위로
   const timelineProjects = useMemo(() => {
-    const withSchedule = new Set(visibleSchedules.map((s) => s.project_id));
-    return [...visibleProjects].sort((a, b) => Number(withSchedule.has(b.id)) - Number(withSchedule.has(a.id)));
-  }, [visibleProjects, visibleSchedules]);
+    const withSchedule = new Set(viewSchedules.map((s) => s.project_id));
+    return [...viewProjects].sort((a, b) => Number(withSchedule.has(b.id)) - Number(withSchedule.has(a.id)));
+  }, [viewProjects, viewSchedules]);
 
   const anchorDate = parseISO(anchor);
   const monthView = mode === 'calendar' || range === 'month';
@@ -212,6 +228,16 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
               <ToggleGroupItem value="month">월</ToggleGroupItem>
             </ToggleGroup>
           )}
+          <ToggleGroup
+            type="single"
+            value={scope}
+            disabled={!!filters.channel}
+            onValueChange={(v) => v && setParam('scope', v === 'all' ? 'all' : null)}
+            aria-label="표시할 홈쇼핑사"
+          >
+            <ToggleGroupItem value="active">진행 중 홈쇼핑사</ToggleGroupItem>
+            <ToggleGroupItem value="all">전체</ToggleGroupItem>
+          </ToggleGroup>
           <div className="flex items-center gap-1 ml-auto">
             <Button variant="outline" size="icon" className="h-9 w-9" aria-label="이전 기간" onClick={() => step(-1)}><ChevronLeft className="h-4 w-4" /></Button>
             <span className="text-sm font-semibold tabular-nums min-w-[9.5rem] text-center" aria-live="polite">{rangeLabel}</span>
@@ -220,8 +246,17 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
           </div>
         </div>
 
+        <p className="text-xs text-muted-foreground">
+          {filters.channel
+            ? `채널 필터에서 고른 ${filters.channel}만 표시합니다.`
+            : scope === 'active'
+              ? '거래개설·QA부터 사후관리 단계의 방송 건이 있는 홈쇼핑사만 표시합니다. 다가오는 마감과 날짜 미정은 전체 채널을 보여줍니다.'
+              : '모든 홈쇼핑사를 표시합니다.'}
+          {canManage && ` ${VISIBILITY_HINT}.`}
+        </p>
+
         <ul aria-label="채널 범례" className="flex flex-wrap gap-x-3 gap-y-1">
-          {channels.map((c) => {
+          {viewChannels.map((c) => {
             const tone = channelTone(c, channels);
             return (
               <li key={c} className="inline-flex items-center gap-1.5 text-xs">
@@ -235,11 +270,15 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
 
         {mode === 'timeline' ? (
           timelineProjects.length === 0 ? (
-            <EmptyState icon={CalendarClock} title="조건에 맞는 방송 건이 없습니다" />
+            <EmptyState
+              icon={CalendarClock}
+              title={scope === 'active' && !filters.channel && viewChannels.length === 0 ? '진행 중인 홈쇼핑사가 없습니다' : '조건에 맞는 방송 건이 없습니다'}
+              description={scope === 'active' && !filters.channel ? '「전체」로 바꾸면 모든 홈쇼핑사를 볼 수 있습니다.' : undefined}
+            />
           ) : (
             <ScheduleTimeline
               projects={timelineProjects}
-              schedules={visibleSchedules}
+              schedules={viewSchedules}
               days={days}
               today={today}
               channels={channels}
@@ -251,12 +290,13 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
               onCreate={onCreate}
               onMove={api.move}
               onOpenProject={onOpenProject}
+              onToggleVisibility={canManage ? onToggleVisibility : undefined}
             />
           )
         ) : (
           <ScheduleMonthCalendar
             projects={projects}
-            schedules={visibleSchedules}
+            schedules={viewSchedules}
             days={days}
             month={anchor.slice(0, 7)}
             today={today}

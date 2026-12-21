@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff, MonitorPlay, Plus, Search, Undo2, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Switch } from '@/components/ui/switch';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -21,9 +21,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   BROADCAST_PROJECT_COLUMNS, BROADCAST_STAGES, BroadcastDoc, BroadcastProject, buildBroadcastMatrix,
   canManageBroadcast, countByStage, filterBroadcastProjects, formatBroadcastPrice, isActiveStage, stageBarClass,
-  VISIBILITY_LABEL, visibilityChangeTargets, visibilityState,
+  VISIBILITY_HINT, VISIBILITY_LABEL, sameProductVisibilityTargets, visibilityChangeTargets, visibilityState,
 } from '@/lib/broadcast';
 import { HiddenTag } from '@/components/broadcast/HiddenTag';
+import { VisibilityButton } from '@/components/broadcast/VisibilityButton';
 import { useBroadcastVisibility } from '@/hooks/useBroadcastVisibility';
 import { StageBadge } from '@/components/broadcast/StageBadge';
 import { BroadcastDetailSheet } from '@/components/broadcast/BroadcastDetailSheet';
@@ -50,6 +51,9 @@ export default function Broadcasts() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   /** 여러 건을 한 번에 바꾸기 전 확인 */
   const [bulk, setBulk] = useState<{ label: string; targets: BroadcastProject[]; visible: boolean } | null>(null);
+
+  /** 같은 상품이 여러 건일 때 이 채널만 바꿀지 상품 전체를 바꿀지 고른다 */
+  const [choice, setChoice] = useState<{ project: BroadcastProject; visible: boolean; all: BroadcastProject[] } | null>(null);
 
   const viewParam = params.get('view');
   const view = viewParam === 'list' || viewParam === 'board' ? viewParam : 'schedule';
@@ -110,6 +114,12 @@ export default function Broadcasts() {
     setPicked((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
   const bulkTargets = bulk ? visibilityChangeTargets(bulk.targets, bulk.visible) : [];
   const undoHere = visibility.undo;
+
+  const requestVisibility = (project: BroadcastProject, visible: boolean) => {
+    const all = sameProductVisibilityTargets(projects, project, visible);
+    if (all.length > 1 && all.some((x) => x.id === project.id)) setChoice({ project, visible, all });
+    else visibility.setVisibility([project], visible);
+  };
 
   if (projectsQuery.isLoading) return <PageSkeleton />;
 
@@ -204,10 +214,12 @@ export default function Broadcasts() {
                 onCreate={(defaults) => setEditor({ defaults })}
                 onFill={() => setFillFor('')}
                 onOpenProject={(id) => setParam('id', id)}
+                onToggleVisibility={(project) => requestVisibility(project, !project.is_visible)}
               />
             </TabsContent>
 
-            <TabsContent value="board" className="mt-4">
+            <TabsContent value="board" className="mt-4 space-y-2">
+              {canManage && projects.length > 0 && <p className="text-xs text-muted-foreground">{VISIBILITY_HINT}. 상품 행의 버튼은 그 상품의 모든 채널 건을 한 번에 바꿉니다.</p>}
               {projects.length === 0 ? (
                 <EmptyState icon={MonitorPlay} title="등록된 방송 건이 없습니다" />
               ) : (
@@ -215,7 +227,7 @@ export default function Broadcasts() {
                   <table className="w-full text-sm border-collapse">
                     <thead>
                       <tr className="bg-muted/50">
-                        <th scope="col" className="sticky left-0 z-10 bg-muted text-left font-semibold px-3 py-2.5 min-w-[11rem] border-b border-border/70">상품</th>
+                        <th scope="col" className="sticky left-0 z-10 bg-muted text-left font-semibold px-3 py-2.5 min-w-[12rem] sm:min-w-[14rem] border-b border-border/70">상품</th>
                         {matrix.channels.map((c) => (
                           <th key={c} scope="col" className="text-left font-semibold px-3 py-2.5 min-w-[9.5rem] border-b border-l border-border/70 align-bottom">{c}</th>
                         ))}
@@ -233,22 +245,18 @@ export default function Broadcasts() {
                                 const items = projects.filter((x) => x.product === product);
                                 const state = visibilityState(items);
                                 return (
-                                  <span className="mt-1.5 flex flex-wrap items-center gap-1 font-normal">
+                                  <span className="mt-1.5 flex flex-wrap items-center gap-1.5 font-normal">
                                     <span className={cn(
                                       'rounded border px-1 text-[11px] font-semibold',
                                       state === 'visible' ? 'border-border text-muted-foreground' : 'border-border bg-muted text-foreground',
                                     )}>{VISIBILITY_LABEL[state]}</span>
                                     {state !== 'visible' && (
-                                      <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-xs" aria-label={`${product} 전체 공개로 바꾸기`}
-                                        onClick={() => setBulk({ label: product, targets: items, visible: true })}>
-                                        <Eye className="h-3.5 w-3.5 mr-1" aria-hidden />공개
-                                      </Button>
+                                      <VisibilityButton visible={false} label={product}
+                                        onClick={() => setBulk({ label: product, targets: items, visible: true })} />
                                     )}
                                     {state !== 'hidden' && (
-                                      <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-xs" aria-label={`${product} 숨기기`}
-                                        onClick={() => setBulk({ label: product, targets: items, visible: false })}>
-                                        <EyeOff className="h-3.5 w-3.5 mr-1" aria-hidden />숨기기
-                                      </Button>
+                                      <VisibilityButton visible label={product}
+                                        onClick={() => setBulk({ label: product, targets: items, visible: false })} />
                                     )}
                                   </span>
                                 );
@@ -313,15 +321,17 @@ export default function Broadcasts() {
                   />
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">{filtered.length}건 / 전체 {projects.length}건</p>
+              <p className="text-xs text-muted-foreground">
+                {filtered.length}건 / 전체 {projects.length}건{canManage && ` · ${VISIBILITY_HINT}`}
+              </p>
               {canManage && pickedProjects.length > 0 && (
                 <div role="toolbar" aria-label="선택한 방송 건 일괄 처리" className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card px-3 py-2">
                   <span className="text-sm font-semibold mr-1">{pickedProjects.length}건 선택</span>
                   <Button size="sm" variant="outline" onClick={() => setBulk({ label: '선택한 방송', targets: pickedProjects, visible: true })}>
-                    <Eye className="h-4 w-4 mr-1.5" />전체 공개
+                    <Eye className="h-4 w-4 mr-1.5" />다시 보이기
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setBulk({ label: '선택한 방송', targets: pickedProjects, visible: false })}>
-                    <EyeOff className="h-4 w-4 mr-1.5" />숨김
+                    <EyeOff className="h-4 w-4 mr-1.5" />숨기기
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>선택 해제</Button>
                 </div>
@@ -346,6 +356,7 @@ export default function Broadcasts() {
                             />
                           </TableHead>
                         )}
+                        {canManage && <TableHead className="min-w-[7.5rem]">공개 여부</TableHead>}
                         <TableHead className="w-14">ID</TableHead>
                         <TableHead className="min-w-[7rem]">법인</TableHead>
                         <TableHead className="min-w-[11rem]">상품</TableHead>
@@ -354,7 +365,6 @@ export default function Broadcasts() {
                         <TableHead className="text-right min-w-[6rem]">판매가</TableHead>
                         <TableHead className="min-w-[14rem]">다음 할 일</TableHead>
                         <TableHead className="min-w-[6.5rem]">업데이트</TableHead>
-                        {canManage && <TableHead className="min-w-[7.5rem]">전체 공개</TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -372,6 +382,15 @@ export default function Broadcasts() {
                               <Checkbox aria-label={`${p.id} 선택`} checked={picked.has(p.id)} onCheckedChange={(on) => togglePick(p.id, on === true)} />
                             </TableCell>
                           )}
+                          {canManage && (
+                            <TableCell data-keep onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                              <span className="flex flex-col items-start gap-1">
+                                {!p.is_visible && <HiddenTag />}
+                                <VisibilityButton visible={p.is_visible} label={`${p.id} ${p.product} ${p.channel}`}
+                                  onClick={() => requestVisibility(p, !p.is_visible)} />
+                              </span>
+                            </TableCell>
+                          )}
                           <TableCell className="font-mono text-xs text-muted-foreground">{p.id}</TableCell>
                           <TableCell>{p.corp}</TableCell>
                           <TableCell>
@@ -386,14 +405,6 @@ export default function Broadcasts() {
                           <TableCell className="text-right tabular-nums">{formatBroadcastPrice(p.price)}</TableCell>
                           <TableCell className="text-sm text-muted-foreground"><span className="line-clamp-2">{p.next_action ?? '-'}</span></TableCell>
                           <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{p.updated_on ?? '-'}</TableCell>
-                          {canManage && (
-                            <TableCell data-keep onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                              <span className="flex items-center gap-2">
-                                <Switch aria-label={`${p.id} 전체 공개`} checked={p.is_visible} onCheckedChange={(v) => visibility.setVisibility([p], v)} />
-                                {p.is_visible ? <span className="text-xs text-muted-foreground">공개</span> : <HiddenTag />}
-                              </span>
-                            </TableCell>
-                          )}
                         </TableRow>
                       ))}
                     </TableBody>
@@ -420,7 +431,7 @@ export default function Broadcasts() {
         onFillSchedule={(project_id) => setFillFor(project_id)}
         onClose={() => setParam('id', null)}
         onEdit={(project) => setForm({ open: true, project })}
-        onToggleVisible={(project, visible) => visibility.setVisibility([project], visible)}
+        onToggleVisible={requestVisibility}
         onUndoVisible={selected && undoHere?.items.some((i) => i.id === selected.id) ? visibility.undoChange : undefined}
       />
       <BroadcastProjectForm
@@ -446,6 +457,36 @@ export default function Broadcasts() {
           </Button>
         </div>
       )}
+
+      <Dialog open={!!choice} onOpenChange={(open) => { if (!open) setChoice(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{choice?.visible ? '다시 보이기' : '숨기기'} 범위 선택</DialogTitle>
+            <DialogDescription>
+              {choice?.project.product}은(는) 방송 건이 여러 개입니다. {choice?.visible ? '다시 보이게 할' : '숨길'} 범위를 고르세요.
+              {!choice?.visible && ` ${VISIBILITY_HINT}.`}
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-48 overflow-y-auto rounded-lg border border-border/70 divide-y divide-border/60 text-sm">
+            {choice?.all.map((x) => (
+              <li key={x.id} className={cn('px-3 py-1.5', x.id === choice.project.id && 'bg-muted font-semibold')}>
+                <span className="font-mono text-xs text-muted-foreground mr-2">{x.id}</span>
+                {x.channel}{x.broadcast_type ? ` · ${x.broadcast_type}` : ''}
+                {x.id === choice.project.id && <span className="ml-2 text-xs text-muted-foreground">누른 건</span>}
+              </li>
+            ))}
+          </ul>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="ghost" onClick={() => setChoice(null)}>취소</Button>
+            <Button variant="outline" onClick={() => { if (choice) visibility.setVisibility([choice.project], choice.visible); setChoice(null); }}>
+              이 채널만
+            </Button>
+            <Button onClick={() => { if (choice) visibility.setVisibility(choice.all, choice.visible); setChoice(null); }}>
+              이 상품 전체({choice?.all.length}건)
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={!!bulk} onOpenChange={(open) => { if (!open) setBulk(null); }}>
         <AlertDialogContent>
