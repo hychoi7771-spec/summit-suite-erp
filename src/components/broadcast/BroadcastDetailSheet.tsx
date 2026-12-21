@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, FolderOpen, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, FolderOpen, ListPlus, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
+import { HiddenTag } from './HiddenTag';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,6 +35,9 @@ interface Props {
   onFillSchedule: (projectId: string) => void;
   onClose: () => void;
   onEdit: (project: BroadcastProject) => void;
+  onToggleVisible: (project: BroadcastProject, visible: boolean) => void;
+  /** 방금 이 건의 공개 여부를 바꿨다면 되돌리기 */
+  onUndoVisible?: () => void;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -43,7 +49,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docsError, docsLoading, onRetryDocs, schedules, staff, onEditSchedule, onAddSchedule, onFillSchedule, onClose, onEdit }: Props) {
+export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docsError, docsLoading, onRetryDocs, schedules, staff, onEditSchedule, onAddSchedule, onFillSchedule, onClose, onEdit, onToggleVisible, onUndoVisible }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [docForm, setDocForm] = useState<{ open: boolean; doc: BroadcastDoc | null }>({ open: false, doc: null });
@@ -80,6 +86,7 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docs
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-mono text-muted-foreground">{project.id}</span>
                   <StageBadge stage={project.stage} />
+                  {canManage && !project.is_visible && <HiddenTag />}
                 </div>
                 <SheetTitle className="text-lg leading-snug">{project.product}</SheetTitle>
                 <SheetDescription>
@@ -106,6 +113,21 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docs
                   </>
                 )}
               </div>
+
+              {canManage && (
+                <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-card px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <Label htmlFor="bd-visible" className="text-sm font-semibold">전체 공개</Label>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {project.is_visible ? '모든 직원에게 보입니다.' : '숨김 상태입니다. 연결된 일정·자료와 함께 관리자에게만 보입니다.'}
+                    </p>
+                  </div>
+                  {onUndoVisible && (
+                    <Button size="sm" variant="outline" onClick={onUndoVisible}><Undo2 className="h-4 w-4 mr-1.5" />되돌리기</Button>
+                  )}
+                  <Switch id="bd-visible" checked={project.is_visible} onCheckedChange={(v) => onToggleVisible(project, v)} />
+                </div>
+              )}
 
               <dl className="rounded-xl border border-border/70 bg-card px-4 py-1">
                 <Row label="법인">{project.corp}</Row>

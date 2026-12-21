@@ -7,11 +7,13 @@ import {
   filterBroadcastProjects,
   isActiveStage,
   nextBroadcastId,
+  visibilityChangeTargets,
+  visibilityState,
 } from '@/lib/broadcast';
 
 const p = (id: string, product: string, channel: string, stage: string, extra = {}) =>
   ({ id, corp: '에스에이치푸드', brand: null, product, composition: null, price: null, channel, broadcast_type: null, stage,
-    channel_contact: null, recent: null, next_action: null, to_check: null, updated_on: null, folder_url: null, ...extra });
+    channel_contact: null, recent: null, next_action: null, to_check: null, updated_on: null, folder_url: null, is_visible: true, ...extra });
 
 describe('홈쇼핑 방송 권한', () => {
   it('등록·수정·삭제는 대표와 이사만 할 수 있다', () => {
@@ -59,5 +61,27 @@ describe('홈쇼핑 방송 현황', () => {
     expect(nextBroadcastId(['B01', 'B15', 'R02'], 'B')).toBe('B16');
     expect(nextBroadcastId(['D48'], 'D')).toBe('D49');
     expect(nextBroadcastId([], 'B')).toBe('B01');
+  });
+});
+
+describe('홈쇼핑 방송 공개/숨김', () => {
+  const rows = [
+    p('B01', '떡국떡', 'NS홈쇼핑', '1 기획'),
+    p('B02', '떡국떡', '공영쇼핑', '2 제안', { is_visible: false }),
+    p('B03', '가래떡', 'NS홈쇼핑', '2 제안', { is_visible: false }),
+  ];
+  it('같은 상품의 채널별 상태가 섞여 있으면 일부 숨김이다', () => {
+    expect(visibilityState(rows.filter((r) => r.product === '떡국떡'))).toBe('mixed');
+    expect(visibilityState(rows.filter((r) => r.product === '가래떡'))).toBe('hidden');
+    expect(visibilityState([rows[0]])).toBe('visible');
+  });
+  it('공개 상태 필터는 공개 건과 숨김 건을 나눈다', () => {
+    expect(filterBroadcastProjects(rows, { visibility: 'visible' }).map((r) => r.id)).toEqual(['B01']);
+    expect(filterBroadcastProjects(rows, { visibility: 'hidden' }).map((r) => r.id)).toEqual(['B02', 'B03']);
+    expect(filterBroadcastProjects(rows, {})).toHaveLength(3);
+  });
+  it('한 번에 바꿀 때 대상은 상태가 실제로 달라지는 건만이다', () => {
+    expect(visibilityChangeTargets(rows, false).map((r) => r.id)).toEqual(['B01']);
+    expect(visibilityChangeTargets(rows, true).map((r) => r.id)).toEqual(['B02', 'B03']);
   });
 });

@@ -22,7 +22,8 @@ export function ScheduleChip({ schedule: s, project, channels, day, compact, sho
   const tone = channelTone(project?.channel ?? '', channels);
   const time = formatScheduleTime(s.start_time);
   const done = s.status === '완료';
-  const label = `${s.title} ${day}${time ? ` ${time}` : ''} · ${project?.id ?? ''} ${project?.product ?? ''} ${project?.channel ?? ''}${done ? ' · 완료' : ''}${s.date_status === '확인 필요' ? ' · 날짜 확인 필요' : ''}`;
+  const hidden = project?.is_visible === false;
+  const label = `${s.title} ${day}${time ? ` ${time}` : ''} · ${project?.id ?? ''} ${project?.product ?? ''} ${project?.channel ?? ''}${done ? ' · 완료' : ''}${s.date_status === '확인 필요' ? ' · 날짜 확인 필요' : ''}${hidden ? ' · 숨김' : ''}`;
   return (
     <button
       type="button"
@@ -41,7 +42,7 @@ export function ScheduleChip({ schedule: s, project, channels, day, compact, sho
         'hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         tone.border,
         draggable && 'cursor-grab active:cursor-grabbing',
-        done && 'opacity-60',
+        (done || hidden) && 'opacity-60',
         s.date_status === '확인 필요' && 'border-dashed',
       )}
     >
@@ -53,6 +54,7 @@ export function ScheduleChip({ schedule: s, project, channels, day, compact, sho
           <span className={cn('font-semibold break-words', done && 'line-through')}>{s.title}</span>
           {time && <span className="text-muted-foreground ml-1 tabular-nums">{time}</span>}
           {s.date_status === '확인 필요' && <span className="block text-[10px] text-muted-foreground">날짜 확인 필요</span>}
+          {hidden && <span className="block text-[10px] font-semibold text-muted-foreground">숨김</span>}
         </>
       )}
     </button>

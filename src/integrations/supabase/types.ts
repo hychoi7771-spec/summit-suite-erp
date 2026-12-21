@@ -234,6 +234,7 @@ export type Database = {
           created_at: string
           folder_url: string | null
           id: string
+          is_visible: boolean
           next_action: string | null
           price: number | null
           product: string
@@ -254,6 +255,7 @@ export type Database = {
           created_at?: string
           folder_url?: string | null
           id: string
+          is_visible?: boolean
           next_action?: string | null
           price?: number | null
           product: string
@@ -274,6 +276,7 @@ export type Database = {
           created_at?: string
           folder_url?: string | null
           id?: string
+          is_visible?: boolean
           next_action?: string | null
           price?: number | null
           product?: string
@@ -2949,6 +2952,10 @@ export type Database = {
           conditions: string
           id: string
         }[]
+      }
+      broadcast_project_is_visible: {
+        Args: { _project_id: string }
+        Returns: boolean
       }
       calculate_leave_grant: {
         Args: { _profile_id: string; _today?: string }

@@ -19,6 +19,7 @@ import {
 } from '@/lib/broadcastSchedule';
 import type { BroadcastScheduleApi } from '@/hooks/useBroadcastSchedules';
 import { ScheduleTimeline } from './ScheduleTimeline';
+import { HiddenTag } from '../HiddenTag';
 import { ScheduleMonthCalendar } from './ScheduleMonthCalendar';
 
 interface Props {
@@ -166,7 +167,7 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
                     type="button"
                     onClick={() => onEdit(s)}
                     aria-label={`${s.title} ${project?.product ?? ''} ${canManage ? '편집' : '보기'}`}
-                    className="min-w-0 flex-1 text-left rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring px-1 py-0.5"
+                    className={cn('min-w-0 flex-1 text-left rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring px-1 py-0.5', project && !project.is_visible && 'opacity-60')}
                   >
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="text-sm font-semibold">{s.title}</span>
@@ -179,6 +180,7 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
                       <span className="tabular-nums">{format(parseISO(s.start_date!), 'M/d (EEE)', { locale: ko })}{s.start_time ? ` ${formatScheduleTime(s.start_time)}` : ''}</span>
                       <span className="text-foreground">{project?.product}</span>
                       {channelTag(project)}
+                      {project && !project.is_visible && <HiddenTag />}
                       <span>담당 {staffName(s.assignee_id)}</span>
                     </span>
                   </button>
@@ -287,13 +289,14 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
                     type="button"
                     onClick={() => onEdit(s)}
                     aria-label={`${s.title} ${project?.product ?? ''} 날짜 미정 ${canManage ? '편집' : '보기'}`}
-                    className="w-full text-left px-4 py-2.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className={cn('w-full text-left px-4 py-2.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', project && !project.is_visible && 'opacity-60')}
                   >
                     <span className={cn('text-sm font-semibold', s.status === '완료' && 'line-through text-muted-foreground')}>{s.title}</span>
                     <span className="flex flex-wrap items-center gap-x-2 mt-0.5 text-xs text-muted-foreground">
                       <span>{s.kind}</span>
                       <span className="text-foreground">{project?.product}</span>
                       {channelTag(project)}
+                      {project && !project.is_visible && <HiddenTag />}
                       <span>담당 {staffName(s.assignee_id)}</span>
                     </span>
                   </button>

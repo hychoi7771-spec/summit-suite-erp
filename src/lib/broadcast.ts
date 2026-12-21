@@ -15,7 +15,7 @@ export type BroadcastDocCategory = (typeof BROADCAST_DOC_CATEGORIES)[number];
 
 /** 일반 직원에게도 내려가는 열. conditions는 관리자 전용 경로로만 읽는다. */
 export const BROADCAST_PROJECT_COLUMNS =
-  'id, corp, brand, product, composition, price, channel, broadcast_type, stage, channel_contact, recent, next_action, to_check, updated_on, folder_url, created_at, updated_at';
+  'id, corp, brand, product, composition, price, channel, broadcast_type, stage, channel_contact, recent, next_action, to_check, updated_on, folder_url, is_visible, created_at, updated_at';
 
 export interface BroadcastProject {
   id: string;
@@ -35,6 +35,8 @@ export interface BroadcastProject {
   to_check: string | null;
   updated_on: string | null;
   folder_url: string | null;
+  /** 전체 공개 여부. 숨김(false) 건은 관리자에게만 내려온다. */
+  is_visible: boolean;
 }
 
 export interface BroadcastDoc {
@@ -100,7 +102,7 @@ export function buildBroadcastMatrix<T extends Pick<BroadcastProject, 'id' | 'pr
   };
 }
 
-export interface BroadcastFilters { corp?: string; channel?: string; stage?: string; q?: string }
+export interface BroadcastFilters { corp?: string; channel?: string; stage?: string; q?: string; visibility?: string }
 
 export function filterBroadcastProjects<T extends BroadcastProject>(projects: T[], f: BroadcastFilters) {
   const q = (f.q ?? '').trim().toLowerCase();
@@ -108,6 +110,8 @@ export function filterBroadcastProjects<T extends BroadcastProject>(projects: T[
     if (f.corp && p.corp !== f.corp) return false;
     if (f.channel && p.channel !== f.channel) return false;
     if (f.stage && p.stage !== f.stage) return false;
+    if (f.visibility === 'visible' && !p.is_visible) return false;
+    if (f.visibility === 'hidden' && p.is_visible) return false;
     if (!q) return true;
     return [p.id, p.corp, p.brand, p.product, p.composition, p.channel, p.broadcast_type, p.channel_contact, p.recent, p.next_action, p.to_check]
       .some((v) => (v ?? '').toLowerCase().includes(q));
@@ -127,3 +131,20 @@ export const formatBroadcastPrice = (price: number | null | undefined) =>
   price == null ? '-' : `${price.toLocaleString('ko-KR')}원`;
 
 export const isSafeUrl = (url: string | null | undefined) => !!url && /^https?:\/\//i.test(url);
+
+export type BroadcastVisibilityState = 'visible' | 'hidden' | 'mixed';
+export const VISIBILITY_LABEL: Record<BroadcastVisibilityState, string> = {
+  visible: '전체 공개', hidden: '숨김', mixed: '일부 숨김',
+};
+
+/** 여러 건(같은 상품의 채널별 건 등)의 공개 상태. 섞여 있으면 mixed */
+export function visibilityState(projects: Pick<BroadcastProject, 'is_visible'>[]): BroadcastVisibilityState {
+  const hidden = projects.filter((p) => !p.is_visible).length;
+  if (hidden === 0) return 'visible';
+  return hidden === projects.length ? 'hidden' : 'mixed';
+}
+
+/** 공개 여부를 바꿀 때 실제로 상태가 달라지는 건만 고른다 */
+export function visibilityChangeTargets<T extends Pick<BroadcastProject, 'is_visible'>>(projects: T[], visible: boolean): T[] {
+  return projects.filter((p) => p.is_visible !== visible);
+}

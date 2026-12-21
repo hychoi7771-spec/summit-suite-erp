@@ -8,6 +8,7 @@ import {
   BroadcastSchedule, channelShort, channelTone, coversDate, daysBetween, shiftDate, sortSchedules,
 } from '@/lib/broadcastSchedule';
 import { ScheduleChip, readDrag } from './ScheduleChip';
+import { HiddenTag } from '../HiddenTag';
 
 interface Props {
   projects: BroadcastProject[];
@@ -83,7 +84,8 @@ export function ScheduleTimeline({
                   aria-label={`${p.id} ${p.product} ${p.channel} 상세 보기`}
                   className="text-left w-full rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring -mx-1 px-1"
                 >
-                  <span className="block text-sm font-semibold leading-snug">{p.product}</span>
+                  <span className={cn('block text-sm font-semibold leading-snug', !p.is_visible && 'opacity-60')}>{p.product}</span>
+                  {!p.is_visible && <HiddenTag className="mt-0.5" />}
                   <span className="flex items-center gap-1.5 mt-0.5 text-xs">
                     <span className={cn('h-2.5 w-2.5 rounded-full shrink-0', tone.dot)} aria-hidden />
                     <span className={cn('font-bold', tone.text)}>{channelShort(p.channel)}</span>
@@ -104,6 +106,7 @@ export function ScheduleTimeline({
                     onDrop={(e) => drop(e, day)}
                     className={cn(
                       'group relative flex flex-col gap-1 p-1 min-w-0 min-h-[3.25rem] border-b border-l border-border/60',
+                      !p.is_visible && 'bg-muted/40',
                       day === today && 'border-l-2 border-l-primary bg-primary/5',
                       over === key && 'bg-primary/15',
                     )}

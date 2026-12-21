@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -33,10 +34,12 @@ export function BroadcastProjectForm({ open, onOpenChange, project, projects, on
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(empty);
   const [error, setError] = useState('');
+  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
     if (!open) return;
     setError('');
+    setVisible(project ? project.is_visible : true);
     if (project) {
       setForm({
         id: project.id, corp: project.corp, brand: project.brand ?? '', product: project.product,
@@ -66,7 +69,7 @@ export function BroadcastProjectForm({ open, onOpenChange, project, projects, on
         price: priceText === '' ? null : Number(priceText), channel: form.channel.trim(), broadcast_type: nullable(form.broadcast_type),
         stage: form.stage, conditions: nullable(form.conditions), channel_contact: nullable(form.channel_contact),
         recent: nullable(form.recent), next_action: nullable(form.next_action), to_check: nullable(form.to_check),
-        updated_on: nullable(form.updated_on), folder_url: nullable(form.folder_url),
+        updated_on: nullable(form.updated_on), folder_url: nullable(form.folder_url), is_visible: visible,
       };
       if (project) {
         const { error } = await supabase.from('broadcast_projects').update(payload).eq('id', project.id);
@@ -141,6 +144,15 @@ export function BroadcastProjectForm({ open, onOpenChange, project, projects, on
           {area('next_action', '다음 할 일')}
           {area('to_check', '확인 필요')}
           {field('folder_url', '폴더 링크', { placeholder: 'https://' })}
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3">
+            <div>
+              <Label htmlFor="bp-visible">전체 공개</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {visible ? '모든 직원에게 보입니다.' : '숨김 상태입니다. 연결된 일정·자료와 함께 관리자에게만 보입니다.'}
+              </p>
+            </div>
+            <Switch id="bp-visible" checked={visible} onCheckedChange={setVisible} />
+          </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
