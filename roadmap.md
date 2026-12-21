@@ -57,3 +57,7 @@
 - [x] Weekly meeting tab: per-assignee cards, Monday weeks, history-first completed counts with updated_at fallback label, admin-only team view, A4 print view, 390px stacking.
 - [x] Verified with 118 unit tests, build OK, signed-in "[예시]" administrator and staff sessions on desktop and 390px; both review findings fixed. Example rows and accounts removed afterwards. Not published.
 - Not verified: production-scale data, real printer output, a template actually generating on a working day, drag-move history and approval deep link against real records.
+
+# 홈쇼핑 방송 채널 추가 복사 (draft only)
+- [x] 관리자 전용 「채널 추가 복사」 버튼(타임라인·목록·표·상세), 복사 창, 중복 확인, 자료 선택 복사, 저장 알림·전체 보기 이동·되돌리기.
+- [x] 관리자·일반 직원 계정으로 화면과 데이터 단계 차단 검증, 검증용 건·임시 계정 정리. 수락·배포는 하지 않음.

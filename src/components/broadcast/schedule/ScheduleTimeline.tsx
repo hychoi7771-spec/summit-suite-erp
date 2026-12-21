@@ -10,6 +10,7 @@ import {
 import { ScheduleChip, readDrag } from './ScheduleChip';
 import { HiddenTag } from '../HiddenTag';
 import { VisibilityButton } from '../VisibilityButton';
+import { CopyChannelButton } from '../CopyChannelButton';
 
 interface Props {
   projects: BroadcastProject[];
@@ -28,10 +29,12 @@ interface Props {
   onOpenProject: (id: string) => void;
   /** 관리자만: 방송 행의 숨기기 / 다시 보이기 */
   onToggleVisibility?: (project: BroadcastProject) => void;
+  /** 관리자만: 이 건을 복사해 다른 채널 건으로 추가 */
+  onCopy?: (project: BroadcastProject) => void;
 }
 
 export function ScheduleTimeline({
-  projects, schedules, days, today, channels, compact, narrow, canManage, draggable, onEdit, onCreate, onMove, onOpenProject, onToggleVisibility,
+  projects, schedules, days, today, channels, compact, narrow, canManage, draggable, onEdit, onCreate, onMove, onOpenProject, onToggleVisibility, onCopy,
 }: Props) {
   const [over, setOver] = useState<string | null>(null);
   const columnWidth = compact ? '2.75rem' : '6.5rem';
@@ -95,14 +98,17 @@ export function ScheduleTimeline({
                     <span className="text-muted-foreground truncate">{p.id}{p.broadcast_type ? ` · ${p.broadcast_type}` : ''}</span>
                   </span>
                 </button>
-                {canManage && onToggleVisibility && (
+                {canManage && (onToggleVisibility || onCopy) && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {!p.is_visible && <HiddenTag />}
-                    <VisibilityButton
-                      visible={p.is_visible}
-                      label={`${p.id} ${p.product} ${p.channel}`}
-                      onClick={() => onToggleVisibility(p)}
-                    />
+                    {onToggleVisibility && (
+                      <VisibilityButton
+                        visible={p.is_visible}
+                        label={`${p.id} ${p.product} ${p.channel}`}
+                        onClick={() => onToggleVisibility(p)}
+                      />
+                    )}
+                    {onCopy && <CopyChannelButton label={`${p.id} ${p.product} ${p.channel}`} onClick={() => onCopy(p)} />}
                   </div>
                 )}
               </div>

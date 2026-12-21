@@ -31,12 +31,13 @@ interface Props {
   onFill: () => void;
   onOpenProject: (id: string) => void;
   onToggleVisibility: (project: BroadcastProject) => void;
+  onCopy: (project: BroadcastProject) => void;
 }
 
 const ALL = 'all';
 const NONE = 'none';
 
-export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill, onOpenProject, onToggleVisibility }: Props) {
+export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill, onOpenProject, onToggleVisibility, onCopy }: Props) {
   const [params, setParams] = useSearchParams();
   const isMobile = useIsMobile();
   const today = toDateString(new Date());
@@ -291,6 +292,7 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
               onMove={api.move}
               onOpenProject={onOpenProject}
               onToggleVisibility={canManage ? onToggleVisibility : undefined}
+              onCopy={canManage ? onCopy : undefined}
             />
           )
         ) : (

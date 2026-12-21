@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, FolderOpen, ListPlus, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
+import { CalendarClock, Copy, ExternalLink, FolderOpen, ListPlus, Pencil, Plus, Trash2, Undo2 } from 'lucide-react';
 import { VisibilityButton } from './VisibilityButton';
 import { HiddenTag } from './HiddenTag';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -37,6 +37,10 @@ interface Props {
   onToggleVisible: (project: BroadcastProject, visible: boolean) => void;
   /** 방금 이 건의 공개 여부를 바꿨다면 되돌리기 */
   onUndoVisible?: () => void;
+  /** 관리자만: 이 건을 복사해 다른 채널 건으로 추가 */
+  onCopy: (project: BroadcastProject) => void;
+  /** 방금 채널 추가 복사로 만든 건이면 안내와 되돌리기를 보인다 */
+  copyNotice?: { onUndo: () => void; onShowAll: () => void; undoing: boolean };
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -48,7 +52,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docsError, docsLoading, onRetryDocs, schedules, staff, onEditSchedule, onAddSchedule, onFillSchedule, onClose, onEdit, onToggleVisible, onUndoVisible }: Props) {
+export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docsError, docsLoading, onRetryDocs, schedules, staff, onEditSchedule, onAddSchedule, onFillSchedule, onClose, onEdit, onToggleVisible, onUndoVisible, onCopy, copyNotice }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [docForm, setDocForm] = useState<{ open: boolean; doc: BroadcastDoc | null }>({ open: false, doc: null });
@@ -93,6 +97,21 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docs
                 </SheetDescription>
               </SheetHeader>
 
+              {canManage && copyNotice && (
+                <div role="status" className="rounded-xl border border-primary/40 bg-primary/5 px-4 py-3 space-y-2">
+                  <p className="text-sm font-semibold">채널 추가 복사로 새로 만든 건입니다.</p>
+                  <p className="text-xs text-muted-foreground">「1 기획」 단계라 타임라인 기본 보기에는 나오지 않을 수 있습니다. 타임라인에서는 전체 보기에서 확인하세요.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" className="h-7" onClick={copyNotice.onShowAll}>
+                      <CalendarClock className="h-4 w-4 mr-1.5" />타임라인 전체 보기로 이동
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-7" disabled={copyNotice.undoing} onClick={copyNotice.onUndo}>
+                      <Undo2 className="h-4 w-4 mr-1.5" />되돌리기
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {canManage && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border/70 bg-card px-4 py-3">
                   <div className="min-w-0 flex-1 basis-40">
@@ -126,6 +145,9 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docs
                   <>
                     <Button size="sm" onClick={() => onEdit(project)}>
                       <Pencil className="h-4 w-4 mr-1.5" />수정
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => onCopy(project)}>
+                      <Copy className="h-4 w-4 mr-1.5" />채널 추가 복사
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => setConfirm({ kind: 'project' })}>
                       <Trash2 className="h-4 w-4 mr-1.5" />삭제

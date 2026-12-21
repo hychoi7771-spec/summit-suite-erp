@@ -178,3 +178,42 @@ export function sameProductVisibilityTargets<T extends Pick<BroadcastProject, 'p
 ): T[] {
   return visibilityChangeTargets(projects.filter((p) => p.product === project.product), visible);
 }
+
+/** 법인별 방송 건 ID 머리글자: 리커버리랩코리아는 R, 그 외(에스에이치푸드)는 B */
+export const broadcastIdPrefix = (corp: string | null | undefined) =>
+  (corp ?? '').replace(/\s/g, '').includes('리커버리랩') ? 'R' : 'B';
+
+export const CHANNEL_COPY_NOTICE = '채널별 조건·담당·일정은 복사하지 않습니다';
+
+/**
+ * 채널 추가 복사의 초기 입력값.
+ * 상품 정보(법인·브랜드·상품·구성·판매가)만 가져오고, 채널마다 다른 값은 비운다.
+ * 공개 여부는 원본을 따르며 창에서 따로 다룬다.
+ */
+export function channelCopyDraft(
+  source: Pick<BroadcastProject, 'corp' | 'brand' | 'product' | 'composition' | 'price'>,
+  ids: string[],
+  today: string,
+) {
+  return {
+    id: nextBroadcastId(ids, broadcastIdPrefix(source.corp)),
+    corp: source.corp, brand: source.brand ?? '', product: source.product,
+    composition: source.composition ?? '', price: source.price == null ? '' : String(source.price),
+    channel: '', broadcast_type: '', stage: '1 기획', conditions: '', channel_contact: '',
+    recent: '', next_action: '', to_check: '', updated_on: today, folder_url: '',
+  };
+}
+
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** 같은 상품·같은 채널로 이미 등록된 건. 방송유형이 다른 건이 있을 수 있어 막지 않고 확인만 받는다 */
+export function sameProductChannelProjects<T extends Pick<BroadcastProject, 'product' | 'channel'>>(
+  projects: T[], product: string, channel: string,
+): T[] {
+  if (!product.trim() || !channel.trim()) return [];
+  return projects.filter((p) => sameText(p.product, product) && sameText(p.channel, channel));
+}
+
+/** 자료 복사를 켰을 때 기본으로 고를 자료. 원가 자료는 직접 골라야 한다 */
+export const defaultCopyDocIds = (docs: Pick<BroadcastDoc, 'id' | 'category'>[]) =>
+  docs.filter((d) => d.category !== '원가').map((d) => d.id);

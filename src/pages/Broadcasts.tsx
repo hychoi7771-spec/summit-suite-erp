@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Eye, EyeOff, MonitorPlay, Plus, Search, Undo2, X } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CalendarClock, Eye, EyeOff, MonitorPlay, Plus, Search, Undo2, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -28,7 +28,9 @@ import { VisibilityButton } from '@/components/broadcast/VisibilityButton';
 import { useBroadcastVisibility } from '@/hooks/useBroadcastVisibility';
 import { StageBadge } from '@/components/broadcast/StageBadge';
 import { BroadcastDetailSheet } from '@/components/broadcast/BroadcastDetailSheet';
-import { BroadcastProjectForm } from '@/components/broadcast/BroadcastProjectForm';
+import { BroadcastCopyResult, BroadcastProjectForm } from '@/components/broadcast/BroadcastProjectForm';
+import { CopyChannelButton } from '@/components/broadcast/CopyChannelButton';
+import { useToast } from '@/hooks/use-toast';
 import { ScheduleTab } from '@/components/broadcast/schedule/ScheduleTab';
 import { ScheduleEditDialog, ScheduleEditorState } from '@/components/broadcast/schedule/ScheduleEditDialog';
 import { PrepFillDialog } from '@/components/broadcast/schedule/PrepFillDialog';
@@ -42,7 +44,15 @@ export default function Broadcasts() {
   const { userRole } = useAuth();
   const canManage = canManageBroadcast(userRole);
   const [params, setParams] = useSearchParams();
-  const [form, setForm] = useState<{ open: boolean; project: BroadcastProject | null }>({ open: false, project: null });
+  const [form, setForm] = useState<{ open: boolean; project: BroadcastProject | null; copyFrom?: BroadcastProject | null }>({ open: false, project: null });
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  /** 상품에 건이 여러 개일 때 어느 건을 복사할지 고른다 */
+  const [copyPick, setCopyPick] = useState<{ product: string; items: BroadcastProject[] } | null>(null);
+  /** 방금 채널 추가 복사로 만든 건. 안내와 되돌리기에 쓴다 */
+  const [copied, setCopied] = useState<BroadcastCopyResult | null>(null);
+  const [undoingCopy, setUndoingCopy] = useState(false);
+  const undoCopyBusy = useRef(false);
 
   const [editor, setEditor] = useState<ScheduleEditorState>(null);
   const [fillFor, setFillFor] = useState<string | null>(null);
@@ -121,6 +131,46 @@ export default function Broadcasts() {
     else visibility.setVisibility([project], visible);
   };
 
+  const startCopy = (project: BroadcastProject) => {
+    if (!canManage) return;
+    setCopyPick(null);
+    setForm({ open: true, project: null, copyFrom: project });
+  };
+
+  /** 방금 복사해 만든 건만 지운다. 연결 자료도 함께 지워지고 원본은 그대로다 */
+  const undoCopy = async () => {
+    if (!copied || undoCopyBusy.current) return;
+    undoCopyBusy.current = true;
+    setUndoingCopy(true);
+    const target = copied;
+    try {
+      const { data, error } = await supabase.from('broadcast_projects').delete().eq('id', target.id).select('id');
+      if (error) throw new Error(error.message);
+      if ((data?.length ?? 0) === 0) throw new Error('이미 삭제되었거나 삭제할 권한이 없습니다.');
+      setCopied(null);
+      if (selectedId === target.id) setParam('id', null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['broadcast-projects'] }),
+        queryClient.invalidateQueries({ queryKey: ['broadcast-docs'] }),
+      ]);
+      toast({ title: `${target.id} ${target.product} (${target.channel}) 건 추가를 되돌렸습니다` });
+    } catch (e) {
+      toast({ title: '되돌리지 못했습니다', description: (e as Error).message, variant: 'destructive' });
+    } finally {
+      undoCopyBusy.current = false;
+      setUndoingCopy(false);
+    }
+  };
+
+  /** 새 건은 「1 기획」이라 기본 보기(진행 중 홈쇼핑사)에 없을 수 있어, 전체 홈쇼핑사 타임라인으로 옮긴다 */
+  const showAllTimeline = () =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      ['id', 'view', 'sv', 'channel', 'corp', 'assignee'].forEach((k) => next.delete(k));
+      next.set('scope', 'all');
+      return next;
+    });
+
   if (projectsQuery.isLoading) return <PageSkeleton />;
 
   const summary = [
@@ -148,7 +198,7 @@ export default function Broadcasts() {
         title="홈쇼핑 방송"
         description="상품·채널별 방송 진행 단계와 연결 자료"
         actions={canManage && (
-          <Button onClick={() => setForm({ open: true, project: null })}>
+          <Button onClick={() => setForm({ open: true, project: null, copyFrom: null })}>
             <Plus className="h-4 w-4 mr-1.5" />방송 건 등록
           </Button>
         )}
@@ -215,6 +265,7 @@ export default function Broadcasts() {
                 onFill={() => setFillFor('')}
                 onOpenProject={(id) => setParam('id', id)}
                 onToggleVisibility={(project) => requestVisibility(project, !project.is_visible)}
+                onCopy={startCopy}
               />
             </TabsContent>
 
@@ -258,6 +309,10 @@ export default function Broadcasts() {
                                       <VisibilityButton visible label={product}
                                         onClick={() => setBulk({ label: product, targets: items, visible: false })} />
                                     )}
+                                    <CopyChannelButton
+                                      label={product}
+                                      onClick={() => (items.length > 1 ? setCopyPick({ product, items }) : startCopy(items[0]))}
+                                    />
                                   </span>
                                 );
                               })()}
@@ -356,7 +411,7 @@ export default function Broadcasts() {
                             />
                           </TableHead>
                         )}
-                        {canManage && <TableHead className="min-w-[7.5rem]">공개 여부</TableHead>}
+                        {canManage && <TableHead className="min-w-[8.5rem]">공개 여부 · 복사</TableHead>}
                         <TableHead className="w-14">ID</TableHead>
                         <TableHead className="min-w-[7rem]">법인</TableHead>
                         <TableHead className="min-w-[11rem]">상품</TableHead>
@@ -388,6 +443,7 @@ export default function Broadcasts() {
                                 {!p.is_visible && <HiddenTag />}
                                 <VisibilityButton visible={p.is_visible} label={`${p.id} ${p.product} ${p.channel}`}
                                   onClick={() => requestVisibility(p, !p.is_visible)} />
+                                <CopyChannelButton label={`${p.id} ${p.product} ${p.channel}`} onClick={() => startCopy(p)} />
                               </span>
                             </TableCell>
                           )}
@@ -430,7 +486,9 @@ export default function Broadcasts() {
         onAddSchedule={(project_id) => setEditor({ defaults: { project_id } })}
         onFillSchedule={(project_id) => setFillFor(project_id)}
         onClose={() => setParam('id', null)}
-        onEdit={(project) => setForm({ open: true, project })}
+        onEdit={(project) => setForm({ open: true, project, copyFrom: null })}
+        onCopy={startCopy}
+        copyNotice={selected && copied?.id === selected.id ? { onUndo: undoCopy, onShowAll: showAllTimeline, undoing: undoingCopy } : undefined}
         onToggleVisible={requestVisibility}
         onUndoVisible={selected && undoHere?.items.some((i) => i.id === selected.id) ? visibility.undoChange : undefined}
       />
@@ -440,23 +498,72 @@ export default function Broadcasts() {
         project={form.project}
         projects={projects}
         onSaved={(id) => setParam('id', id)}
+        copyFrom={canManage ? form.copyFrom ?? null : null}
+        copyDocs={form.copyFrom ? (docsQuery.data ?? []).filter((d) => d.project_id === form.copyFrom!.id) : []}
+        copyDocsReady={!docsQuery.isError && !docsQuery.isLoading}
+        onCopied={setCopied}
       />
       <ScheduleEditDialog state={editor} onClose={() => setEditor(null)} projects={projects} canManage={canManage} api={scheduleApi} />
       {canManage && <PrepFillDialog projectId={fillFor} onClose={() => setFillFor(null)} projects={projects} api={scheduleApi} />}
       <ScheduleOverlays api={scheduleApi} />
 
-      {canManage && undoHere && (
-        <div
-          role="status"
-          className="fixed bottom-20 md:bottom-24 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-xl flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg"
-        >
-          <p className="text-sm flex-1 min-w-0">{undoHere.message}</p>
-          <Button size="sm" variant="outline" onClick={visibility.undoChange}><Undo2 className="h-4 w-4 mr-1.5" />되돌리기</Button>
-          <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="공개 여부 되돌리기 안내 닫기" onClick={visibility.dismissUndo}>
-            <X className="h-4 w-4" />
-          </Button>
+      {canManage && (undoHere || copied) && (
+        <div className="fixed bottom-20 md:bottom-24 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-xl flex flex-col gap-2">
+          {copied && (
+            <div role="status" aria-label="채널 추가 복사 저장 알림" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-card px-4 py-3 shadow-lg">
+              <p className="text-sm flex-1 min-w-0 basis-56">
+                {copied.id} {copied.product} ({copied.channel}) 건을 추가했습니다{copied.docCount > 0 ? ` · 자료 ${copied.docCount}건 복사` : ''}.
+                <span className="block text-xs text-muted-foreground mt-0.5">타임라인에서는 전체 보기에서 확인하세요.</span>
+              </p>
+              <Button size="sm" variant="outline" onClick={showAllTimeline}><CalendarClock className="h-4 w-4 mr-1.5" />전체 보기로 이동</Button>
+              <Button size="sm" variant="outline" disabled={undoingCopy} onClick={undoCopy}><Undo2 className="h-4 w-4 mr-1.5" />되돌리기</Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="채널 추가 복사 안내 닫기" onClick={() => setCopied(null)}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
+          {undoHere && (
+            <div role="status" className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg">
+              <p className="text-sm flex-1 min-w-0">{undoHere.message}</p>
+              <Button size="sm" variant="outline" onClick={visibility.undoChange}><Undo2 className="h-4 w-4 mr-1.5" />되돌리기</Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="공개 여부 되돌리기 안내 닫기" onClick={visibility.dismissUndo}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
         </div>
       )}
+
+      <Dialog open={!!copyPick} onOpenChange={(open) => { if (!open) setCopyPick(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>복사할 건 선택</DialogTitle>
+            <DialogDescription>
+              {copyPick?.product}은(는) 방송 건이 {copyPick?.items.length}개입니다. 채널을 추가할 때 바탕으로 삼을 건을 고르세요.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-72 overflow-y-auto rounded-lg border border-border/70 divide-y divide-border/60 text-sm">
+            {copyPick?.items.map((x) => (
+              <li key={x.id}>
+                <button
+                  type="button"
+                  aria-label={`${x.id} ${x.channel} 건 복사`}
+                  onClick={() => startCopy(x)}
+                  className="w-full text-left px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <span className="font-mono text-xs text-muted-foreground">{x.id}</span>
+                  <span className="font-medium">{x.channel}{x.broadcast_type ? ` · ${x.broadcast_type}` : ''}</span>
+                  <StageBadge stage={x.stage} />
+                  {!x.is_visible && <HiddenTag />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setCopyPick(null)}>취소</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!choice} onOpenChange={(open) => { if (!open) setChoice(null); }}>
         <DialogContent className="sm:max-w-md">

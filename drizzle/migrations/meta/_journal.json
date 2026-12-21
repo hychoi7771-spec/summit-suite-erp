@@ -162,6 +162,13 @@
       "when": 1797823492465,
       "tag": "0022_add_broadcast_project_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797847240105,
+      "tag": "0023_add_copy_broadcast_project_function",
+      "breakpoints": true
     }
   ]
 }
