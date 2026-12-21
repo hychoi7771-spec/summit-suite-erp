@@ -19,6 +19,11 @@ import {
 import { StageBadge } from '@/components/broadcast/StageBadge';
 import { BroadcastDetailSheet } from '@/components/broadcast/BroadcastDetailSheet';
 import { BroadcastProjectForm } from '@/components/broadcast/BroadcastProjectForm';
+import { ScheduleTab } from '@/components/broadcast/schedule/ScheduleTab';
+import { ScheduleEditDialog, ScheduleEditorState } from '@/components/broadcast/schedule/ScheduleEditDialog';
+import { PrepFillDialog } from '@/components/broadcast/schedule/PrepFillDialog';
+import { ScheduleOverlays } from '@/components/broadcast/schedule/ScheduleOverlays';
+import { useBroadcastSchedules } from '@/hooks/useBroadcastSchedules';
 import { cn } from '@/lib/utils';
 
 const ALL = 'all';
@@ -29,7 +34,12 @@ export default function Broadcasts() {
   const [params, setParams] = useSearchParams();
   const [form, setForm] = useState<{ open: boolean; project: BroadcastProject | null }>({ open: false, project: null });
 
-  const view = params.get('view') === 'list' ? 'list' : 'board';
+  const [editor, setEditor] = useState<ScheduleEditorState>(null);
+  const [fillFor, setFillFor] = useState<string | null>(null);
+  const scheduleApi = useBroadcastSchedules();
+
+  const viewParam = params.get('view');
+  const view = viewParam === 'list' || viewParam === 'board' ? viewParam : 'schedule';
   const filters = {
     corp: params.get('corp') ?? '', channel: params.get('channel') ?? '',
     stage: params.get('stage') ?? '', q: params.get('q') ?? '',
@@ -118,7 +128,7 @@ export default function Broadcasts() {
           action={{ label: '다시 시도', onClick: () => projectsQuery.refetch() }} />
       ) : (
         <>
-          <section aria-label="진행 요약" className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4">
+          {view !== 'schedule' && <section aria-label="진행 요약" className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4">
             <div className="grid grid-cols-2 gap-3">
               {summary.map((s) => (
                 <div key={s.label} className={cn('rounded-xl border bg-card p-4', s.strong ? 'border-primary/40' : 'border-border/70')}>
@@ -154,13 +164,26 @@ export default function Broadcasts() {
                 ))}
               </ul>
             </div>
-          </section>
+          </section>}
 
-          <Tabs value={view} onValueChange={(v) => setParam('view', v === 'list' ? 'list' : null)}>
+          <Tabs value={view} onValueChange={(v) => setParam('view', v === 'schedule' ? null : v)}>
             <TabsList>
+              <TabsTrigger value="schedule">일정</TabsTrigger>
               <TabsTrigger value="board">상품×채널</TabsTrigger>
               <TabsTrigger value="list">목록</TabsTrigger>
             </TabsList>
+
+            <TabsContent value="schedule" className="mt-4">
+              <ScheduleTab
+                projects={projects}
+                canManage={canManage}
+                api={scheduleApi}
+                onEdit={(schedule) => setEditor({ schedule })}
+                onCreate={(defaults) => setEditor({ defaults })}
+                onFill={() => setFillFor('')}
+                onOpenProject={(id) => setParam('id', id)}
+              />
+            </TabsContent>
 
             <TabsContent value="board" className="mt-4">
               {projects.length === 0 ? (
@@ -294,6 +317,11 @@ export default function Broadcasts() {
         docsError={docsQuery.isError}
         docsLoading={docsQuery.isLoading}
         onRetryDocs={() => docsQuery.refetch()}
+        schedules={selected ? scheduleApi.schedules.filter((s) => s.project_id === selected.id) : []}
+        staff={scheduleApi.staff}
+        onEditSchedule={(schedule) => setEditor({ schedule })}
+        onAddSchedule={(project_id) => setEditor({ defaults: { project_id } })}
+        onFillSchedule={(project_id) => setFillFor(project_id)}
         onClose={() => setParam('id', null)}
         onEdit={(project) => setForm({ open: true, project })}
       />
@@ -304,6 +332,9 @@ export default function Broadcasts() {
         projects={projects}
         onSaved={(id) => setParam('id', id)}
       />
+      <ScheduleEditDialog state={editor} onClose={() => setEditor(null)} projects={projects} canManage={canManage} api={scheduleApi} />
+      {canManage && <PrepFillDialog projectId={fillFor} onClose={() => setFillFor(null)} projects={projects} api={scheduleApi} />}
+      <ScheduleOverlays api={scheduleApi} />
     </div>
   );
 }

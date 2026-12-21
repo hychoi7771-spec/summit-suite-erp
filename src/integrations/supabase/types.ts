@@ -285,6 +285,75 @@ export type Database = {
         }
         Relationships: []
       }
+      broadcast_schedules: {
+        Row: {
+          assignee_id: string | null
+          auto_generated: boolean
+          created_at: string
+          date_status: string
+          end_date: string | null
+          id: string
+          kind: string
+          note: string | null
+          project_id: string
+          recording_offset_days: number | null
+          start_date: string | null
+          start_time: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assignee_id?: string | null
+          auto_generated?: boolean
+          created_at?: string
+          date_status?: string
+          end_date?: string | null
+          id?: string
+          kind?: string
+          note?: string | null
+          project_id: string
+          recording_offset_days?: number | null
+          start_date?: string | null
+          start_time?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assignee_id?: string | null
+          auto_generated?: boolean
+          created_at?: string
+          date_status?: string
+          end_date?: string | null
+          id?: string
+          kind?: string
+          note?: string | null
+          project_id?: string
+          recording_offset_days?: number | null
+          start_date?: string | null
+          start_time?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "broadcast_schedules_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "broadcast_schedules_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "broadcast_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       business_trips: {
         Row: {
           accommodation: boolean

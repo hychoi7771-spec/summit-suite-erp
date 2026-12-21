@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, FolderOpen, ListPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,6 +12,8 @@ import { useToast } from '@/hooks/use-toast';
 import {
   BROADCAST_DOC_CATEGORIES, BroadcastDoc, BroadcastProject, formatBroadcastPrice, isSafeUrl,
 } from '@/lib/broadcast';
+import { BroadcastSchedule, formatScheduleTime, sortSchedules } from '@/lib/broadcastSchedule';
+import { PREP_CHANNEL } from './schedule/PrepFillDialog';
 import { StageBadge } from './StageBadge';
 import { BroadcastDocForm } from './BroadcastDocForm';
 
@@ -23,6 +25,11 @@ interface Props {
   docsError?: boolean;
   docsLoading?: boolean;
   onRetryDocs?: () => void;
+  schedules: BroadcastSchedule[];
+  staff: { id: string; name: string }[];
+  onEditSchedule: (s: BroadcastSchedule) => void;
+  onAddSchedule: (projectId: string) => void;
+  onFillSchedule: (projectId: string) => void;
   onClose: () => void;
   onEdit: (project: BroadcastProject) => void;
 }
@@ -36,7 +43,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docsError, docsLoading, onRetryDocs, onClose, onEdit }: Props) {
+export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docsError, docsLoading, onRetryDocs, schedules, staff, onEditSchedule, onAddSchedule, onFillSchedule, onClose, onEdit }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [docForm, setDocForm] = useState<{ open: boolean; doc: BroadcastDoc | null }>({ open: false, doc: null });
@@ -113,6 +120,50 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docs
                 <Row label="확인 필요">{project.to_check}</Row>
                 <Row label="업데이트일">{project.updated_on}</Row>
               </dl>
+
+              <section aria-label="일정" className="space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold">일정 <span className="text-muted-foreground font-medium">{schedules.length}</span></h3>
+                  {canManage && (
+                    <div className="flex gap-2">
+                      {project.channel === PREP_CHANNEL && (
+                        <Button size="sm" variant="outline" onClick={() => onFillSchedule(project.id)}>
+                          <ListPlus className="h-4 w-4 mr-1" />준비 일정 채우기
+                        </Button>
+                      )}
+                      <Button size="sm" variant="outline" onClick={() => onAddSchedule(project.id)}>
+                        <Plus className="h-4 w-4 mr-1" />일정 추가
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                {schedules.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">등록된 일정이 없습니다.</p>
+                ) : (
+                  <ul className="rounded-xl border border-border/70 bg-card divide-y divide-border/60">
+                    {sortSchedules(schedules).map((s) => (
+                      <li key={s.id}>
+                        <button
+                          type="button"
+                          onClick={() => onEditSchedule(s)}
+                          aria-label={`${s.title} 일정 ${canManage ? '편집' : '보기'}`}
+                          className="w-full text-left px-3 py-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        >
+                          <span className={s.status === '완료' ? 'text-sm font-medium line-through text-muted-foreground' : 'text-sm font-medium'}>{s.title}</span>
+                          <span className="block text-xs text-muted-foreground mt-0.5">
+                            {[
+                              s.start_date ? `${s.start_date}${s.end_date ? ` ~ ${s.end_date}` : ''}${s.start_time ? ` ${formatScheduleTime(s.start_time)}` : ''}` : '날짜 미정',
+                              s.kind, s.status,
+                              s.date_status === '확인 필요' ? '날짜 확인 필요' : null,
+                              s.assignee_id ? `담당 ${staff.find((x) => x.id === s.assignee_id)?.name ?? '알 수 없음'}` : null,
+                            ].filter(Boolean).join(' · ')}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
 
               <section aria-label="연결 자료" className="space-y-3">
                 <div className="flex items-center justify-between">
