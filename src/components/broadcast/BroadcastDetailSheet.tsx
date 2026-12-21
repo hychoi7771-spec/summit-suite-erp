@@ -91,9 +91,9 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docs
                   <StageBadge stage={project.stage} />
                   {canManage && !project.is_visible && <HiddenTag />}
                 </div>
-                <SheetTitle className="text-lg leading-snug">{project.product}</SheetTitle>
+                <SheetTitle className="text-lg leading-snug">{project.channel} · {project.product}</SheetTitle>
                 <SheetDescription>
-                  {project.channel}{project.broadcast_type ? ` · ${project.broadcast_type}` : ''}
+                  {project.broadcast_type ? `방송유형 ${project.broadcast_type}` : '방송유형 미정'}
                 </SheetDescription>
               </SheetHeader>
 

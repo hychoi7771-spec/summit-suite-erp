@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { BroadcastProject } from '@/lib/broadcast';
+import { BroadcastProject, sortByChannelProduct } from '@/lib/broadcast';
 import {
   BroadcastSchedule, SCHEDULE_DATE_STATUSES, SCHEDULE_KINDS, SCHEDULE_NOTE_HINT, SCHEDULE_STATUSES,
   formatScheduleTime, validateScheduleInput,
@@ -125,8 +125,8 @@ export function ScheduleEditDialog({ state, onClose, projects, canManage, api }:
               <Select value={form.project_id} onValueChange={set('project_id')} disabled={readOnly}>
                 <SelectTrigger id="bs-project"><SelectValue placeholder="방송 건 선택" /></SelectTrigger>
                 <SelectContent>
-                  {projects.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>{p.id} · {p.product} · {p.channel}{p.broadcast_type ? ` (${p.broadcast_type})` : ''}</SelectItem>
+                  {sortByChannelProduct(projects).map((p) => (
+                    <SelectItem key={p.id} value={p.id}>{p.channel} · {p.product} · {p.id}{p.broadcast_type ? ` (${p.broadcast_type})` : ''}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

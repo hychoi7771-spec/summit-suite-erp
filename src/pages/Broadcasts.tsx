@@ -20,7 +20,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   BROADCAST_PROJECT_COLUMNS, BROADCAST_STAGES, BroadcastDoc, BroadcastProject, buildBroadcastMatrix,
-  canManageBroadcast, countByStage, filterBroadcastProjects, formatBroadcastPrice, isActiveStage, stageBarClass,
+  canManageBroadcast, countByStage, filterBroadcastProjects, formatBroadcastPrice, isActiveStage, sortByChannelProduct, stageBarClass,
   VISIBILITY_HINT, VISIBILITY_LABEL, sameProductVisibilityTargets, visibilityChangeTargets, visibilityState,
 } from '@/lib/broadcast';
 import { HiddenTag } from '@/components/broadcast/HiddenTag';
@@ -113,7 +113,8 @@ export default function Broadcasts() {
   const maxCount = Math.max(1, ...stageCounts.map((s) => s.count));
   const activeCount = projects.filter((p) => isActiveStage(p.stage)).length;
   const matrix = useMemo(() => buildBroadcastMatrix(projects), [projects]);
-  const filtered = useMemo(() => filterBroadcastProjects(projects, filters), [projects, filters.corp, filters.channel, filters.stage, filters.q, filters.visibility]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 목록 기본 정렬: 홈쇼핑사 → 상품
+  const filtered = useMemo(() => sortByChannelProduct(filterBroadcastProjects(projects, filters)), [projects, filters.corp, filters.channel, filters.stage, filters.q, filters.visibility]); // eslint-disable-line react-hooks/exhaustive-deps
   const selected = projects.find((p) => p.id === selectedId) ?? null;
   const corps = Array.from(new Set(projects.map((p) => p.corp)));
   const channels = Array.from(new Set(projects.map((p) => p.channel)));
@@ -412,10 +413,10 @@ export default function Broadcasts() {
                           </TableHead>
                         )}
                         {canManage && <TableHead className="min-w-[8.5rem]">공개 여부 · 복사</TableHead>}
+                        <TableHead className="min-w-[8rem]">홈쇼핑사</TableHead>
+                        <TableHead className="min-w-[11rem]">상품</TableHead>
                         <TableHead className="w-14">ID</TableHead>
                         <TableHead className="min-w-[7rem]">법인</TableHead>
-                        <TableHead className="min-w-[11rem]">상품</TableHead>
-                        <TableHead className="min-w-[8rem]">채널</TableHead>
                         <TableHead className="min-w-[7rem]">단계</TableHead>
                         <TableHead className="text-right min-w-[6rem]">판매가</TableHead>
                         <TableHead className="min-w-[14rem]">다음 할 일</TableHead>
@@ -447,16 +448,16 @@ export default function Broadcasts() {
                               </span>
                             </TableCell>
                           )}
-                          <TableCell className="font-mono text-xs text-muted-foreground">{p.id}</TableCell>
-                          <TableCell>{p.corp}</TableCell>
+                          <TableCell>
+                            <span className="font-semibold">{p.channel}</span>
+                            {p.broadcast_type && <span className="block text-xs text-muted-foreground">{p.broadcast_type}</span>}
+                          </TableCell>
                           <TableCell>
                             <span className="font-semibold">{p.product}</span>
                             {p.brand && <span className="block text-xs text-muted-foreground">{p.brand}</span>}
                           </TableCell>
-                          <TableCell>
-                            {p.channel}
-                            {p.broadcast_type && <span className="block text-xs text-muted-foreground">{p.broadcast_type}</span>}
-                          </TableCell>
+                          <TableCell className="font-mono text-xs text-muted-foreground">{p.id}</TableCell>
+                          <TableCell>{p.corp}</TableCell>
                           <TableCell><StageBadge stage={p.stage} /></TableCell>
                           <TableCell className="text-right tabular-nums">{formatBroadcastPrice(p.price)}</TableCell>
                           <TableCell className="text-sm text-muted-foreground"><span className="line-clamp-2">{p.next_action ?? '-'}</span></TableCell>

@@ -148,3 +148,38 @@ export const channelShort = (channel: string) => {
 };
 
 export const KIND_SHORT: Record<string, string> = { QA: 'QA', 자료준비: '자료', 심의: '심의', 녹화: '녹화', 방송: '방송', 기타: '기타' };
+
+const byName = (a: string, b: string) => a.localeCompare(b, 'ko');
+/** 날짜가 있는 쪽이 먼저, 둘 다 있으면 빠른 날짜가 먼저 */
+const byNearest = (a: string | null, b: string | null) => (a && b ? a.localeCompare(b) : a ? -1 : b ? 1 : 0);
+
+/** 방송 건별 가장 가까운 미완료 일정 날짜. 지난 미완료 일정도 포함하며, 날짜 미정·완료 일정은 세지 않는다 */
+export function nearestOpenDates(schedules: Pick<BroadcastSchedule, 'project_id' | 'start_date' | 'status'>[]) {
+  const nearest = new Map<string, string>();
+  for (const s of schedules) {
+    if (s.status === '완료' || !s.start_date) continue;
+    const current = nearest.get(s.project_id);
+    if (!current || s.start_date < current) nearest.set(s.project_id, s.start_date);
+  }
+  return nearest;
+}
+
+export interface TimelineChannelGroup<T> { channel: string; nearest: string | null; projects: T[] }
+
+/**
+ * 타임라인 묶음: 홈쇼핑사 → 상품.
+ * 홈쇼핑사는 가장 가까운 미완료 일정이 있는 곳부터, 없으면 이름순.
+ * 묶음 안의 상품도 가까운 일정순, 그다음 상품명순.
+ */
+export function groupTimelineByChannel<T extends { id: string; product: string; channel: string }>(
+  projects: T[], schedules: Pick<BroadcastSchedule, 'project_id' | 'start_date' | 'status'>[],
+): TimelineChannelGroup<T>[] {
+  const nearest = nearestOpenDates(schedules);
+  const at = (p: T) => nearest.get(p.id) ?? null;
+  const byChannel = new Map<string, T[]>();
+  for (const p of projects) byChannel.set(p.channel, [...(byChannel.get(p.channel) ?? []), p]);
+  return Array.from(byChannel, ([channel, items]) => {
+    const sorted = [...items].sort((a, b) => byNearest(at(a), at(b)) || byName(a.product, b.product) || a.id.localeCompare(b.id));
+    return { channel, nearest: sorted.length ? at(sorted[0]) : null, projects: sorted };
+  }).sort((a, b) => byNearest(a.nearest, b.nearest) || byName(a.channel, b.channel));
+}

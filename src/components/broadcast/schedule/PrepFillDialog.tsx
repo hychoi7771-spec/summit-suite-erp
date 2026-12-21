@@ -98,7 +98,7 @@ export function PrepFillDialog({ projectId, onClose, projects, api }: Props) {
                 <SelectTrigger id="pf-project"><SelectValue placeholder="NS홈쇼핑 방송 건 선택" /></SelectTrigger>
                 <SelectContent>
                   {nsProjects.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>{p.id} · {p.product}{p.broadcast_type ? ` (${p.broadcast_type})` : ''}</SelectItem>
+                    <SelectItem key={p.id} value={p.id}>{p.channel} · {p.product} · {p.id}{p.broadcast_type ? ` (${p.broadcast_type})` : ''}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

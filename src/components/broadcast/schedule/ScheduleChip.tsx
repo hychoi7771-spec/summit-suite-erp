@@ -23,7 +23,7 @@ export function ScheduleChip({ schedule: s, project, channels, day, compact, sho
   const time = formatScheduleTime(s.start_time);
   const done = s.status === '완료';
   const hidden = project?.is_visible === false;
-  const label = `${s.title} ${day}${time ? ` ${time}` : ''} · ${project?.id ?? ''} ${project?.product ?? ''} ${project?.channel ?? ''}${done ? ' · 완료' : ''}${s.date_status === '확인 필요' ? ' · 날짜 확인 필요' : ''}${hidden ? ' · 숨김' : ''}`;
+  const label = `${project?.channel ?? ''} · ${project?.product ?? ''} · ${s.title} ${day}${time ? ` ${time}` : ''} · ${project?.id ?? ''}${done ? ' · 완료' : ''}${s.date_status === '확인 필요' ? ' · 날짜 확인 필요' : ''}${hidden ? ' · 숨김' : ''}`;
   return (
     <button
       type="button"

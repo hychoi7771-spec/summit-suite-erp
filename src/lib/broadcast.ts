@@ -217,3 +217,9 @@ export function sameProductChannelProjects<T extends Pick<BroadcastProject, 'pro
 /** 자료 복사를 켰을 때 기본으로 고를 자료. 원가 자료는 직접 골라야 한다 */
 export const defaultCopyDocIds = (docs: Pick<BroadcastDoc, 'id' | 'category'>[]) =>
   docs.filter((d) => d.category !== '원가').map((d) => d.id);
+
+/** 화면 표시의 기본 순서: 홈쇼핑사 → 상품 → ID */
+export function sortByChannelProduct<T extends Pick<BroadcastProject, 'id' | 'product' | 'channel'>>(projects: T[]): T[] {
+  return [...projects].sort((a, b) =>
+    a.channel.localeCompare(b.channel, 'ko') || a.product.localeCompare(b.product, 'ko') || a.id.localeCompare(b.id));
+}

@@ -12,9 +12,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
-import { BroadcastProject, VISIBILITY_HINT, scheduleViewChannels } from '@/lib/broadcast';
+import { BroadcastProject, VISIBILITY_HINT, scheduleViewChannels, sortByChannelProduct } from '@/lib/broadcast';
 import {
-  BroadcastSchedule, channelShort, channelTone, ddayLabel, formatScheduleTime, sortSchedules, toDateString,
+  BroadcastSchedule, channelShort, channelTone, ddayLabel, formatScheduleTime, groupTimelineByChannel, sortSchedules, toDateString,
   undatedSchedules, upcomingSchedules,
 } from '@/lib/broadcastSchedule';
 import type { BroadcastScheduleApi } from '@/hooks/useBroadcastSchedules';
@@ -86,11 +86,14 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
     const ids = new Set(viewProjects.map((p) => p.id));
     return visibleSchedules.filter((s) => ids.has(s.project_id));
   }, [visibleSchedules, viewProjects]);
-  // 일정이 있는 방송을 위로
-  const timelineProjects = useMemo(() => {
-    const withSchedule = new Set(viewSchedules.map((s) => s.project_id));
-    return [...viewProjects].sort((a, b) => Number(withSchedule.has(b.id)) - Number(withSchedule.has(a.id)));
-  }, [viewProjects, viewSchedules]);
+  // 홈쇼핑사 → 상품 묶음. 가까운 미완료 일정이 있는 곳부터
+  const timelineGroups = useMemo(() => groupTimelineByChannel(viewProjects, viewSchedules), [viewProjects, viewSchedules]);
+  // 날짜 미정은 홈쇼핑사 → 상품 → 일정명 순
+  const undatedSorted = useMemo(() => {
+    const order = new Map(sortByChannelProduct(projects).map((p, i) => [p.id, i]));
+    return [...undated].sort((a, b) =>
+      (order.get(a.project_id) ?? 0) - (order.get(b.project_id) ?? 0) || a.title.localeCompare(b.title, 'ko'));
+  }, [undated, projects]);
 
   const anchorDate = parseISO(anchor);
   const monthView = mode === 'calendar' || range === 'month';
@@ -121,7 +124,7 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
     if (!project) return null;
     const tone = channelTone(project.channel, channels);
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap">
         <span className={cn('h-2.5 w-2.5 rounded-full', tone.dot)} aria-hidden />
         <span className={cn('font-bold', tone.text)}>{project.channel}</span>
       </span>
@@ -183,10 +186,15 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
                   <button
                     type="button"
                     onClick={() => onEdit(s)}
-                    aria-label={`${s.title} ${project?.product ?? ''} ${canManage ? '편집' : '보기'}`}
+                    aria-label={`${project?.channel ?? ''} ${project?.product ?? ''} ${s.title} ${canManage ? '편집' : '보기'}`}
                     className={cn('min-w-0 flex-1 text-left rounded-md hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring px-1 py-0.5', project && !project.is_visible && 'opacity-60')}
                   >
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {channelTag(project)}
+                      <span className="text-sm font-medium">{project?.product}</span>
+                      {project && !project.is_visible && <HiddenTag />}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                       <span className="text-sm font-semibold">{s.title}</span>
                       {s.date_status === '확인 필요' && (
                         <span className="text-[11px] font-semibold border border-dashed border-muted-foreground/60 text-muted-foreground rounded px-1">날짜 확인 필요</span>
@@ -195,9 +203,6 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
                     </span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-muted-foreground">
                       <span className="tabular-nums">{format(parseISO(s.start_date!), 'M/d (EEE)', { locale: ko })}{s.start_time ? ` ${formatScheduleTime(s.start_time)}` : ''}</span>
-                      <span className="text-foreground">{project?.product}</span>
-                      {channelTag(project)}
-                      {project && !project.is_visible && <HiddenTag />}
                       <span>담당 {staffName(s.assignee_id)}</span>
                     </span>
                   </button>
@@ -270,7 +275,7 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
         </ul>
 
         {mode === 'timeline' ? (
-          timelineProjects.length === 0 ? (
+          timelineGroups.length === 0 ? (
             <EmptyState
               icon={CalendarClock}
               title={scope === 'active' && !filters.channel && viewChannels.length === 0 ? '진행 중인 홈쇼핑사가 없습니다' : '조건에 맞는 방송 건이 없습니다'}
@@ -278,7 +283,7 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
             />
           ) : (
             <ScheduleTimeline
-              projects={timelineProjects}
+              groups={timelineGroups}
               schedules={viewSchedules}
               days={days}
               today={today}
@@ -323,22 +328,24 @@ export function ScheduleTab({ projects, canManage, api, onEdit, onCreate, onFill
           <p className="px-4 pb-4 text-sm text-muted-foreground">날짜가 정해지지 않은 일정이 없습니다.</p>
         ) : (
           <ul className="divide-y divide-border/60 border-t border-border/60">
-            {sortSchedules(undated).map((s) => {
+            {undatedSorted.map((s) => {
               const project = projectById.get(s.project_id);
               return (
                 <li key={s.id}>
                   <button
                     type="button"
                     onClick={() => onEdit(s)}
-                    aria-label={`${s.title} ${project?.product ?? ''} 날짜 미정 ${canManage ? '편집' : '보기'}`}
+                    aria-label={`${project?.channel ?? ''} ${project?.product ?? ''} ${s.title} 날짜 미정 ${canManage ? '편집' : '보기'}`}
                     className={cn('w-full text-left px-4 py-2.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', project && !project.is_visible && 'opacity-60')}
                   >
-                    <span className={cn('text-sm font-semibold', s.status === '완료' && 'line-through text-muted-foreground')}>{s.title}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {channelTag(project)}
+                      <span className="text-sm font-medium">{project?.product}</span>
+                      {project && !project.is_visible && <HiddenTag />}
+                    </span>
+                    <span className={cn('block mt-0.5 text-sm font-semibold', s.status === '완료' && 'line-through text-muted-foreground')}>{s.title}</span>
                     <span className="flex flex-wrap items-center gap-x-2 mt-0.5 text-xs text-muted-foreground">
                       <span>{s.kind}</span>
-                      <span className="text-foreground">{project?.product}</span>
-                      {channelTag(project)}
-                      {project && !project.is_visible && <HiddenTag />}
                       <span>담당 {staffName(s.assignee_id)}</span>
                     </span>
                   </button>
