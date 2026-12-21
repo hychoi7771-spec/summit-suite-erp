@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Calendar } from '@/components/ui/calendar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,7 +11,7 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { format, isSameDay, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns';
+import { format, isSameDay, isSameMonth, isToday, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, addMonths, subMonths, parseISO } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 
@@ -95,18 +94,21 @@ export default function CalendarPage() {
     return events.filter(e => isSameDay(new Date(e.date), selectedDate));
   }, [selectedDate, events]);
 
-  const eventDates = useMemo(() => {
-    const map = new Map<string, { tasks: number; meetings: number; custom: number }>();
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>();
     events.forEach(e => {
       const key = e.date;
-      const existing = map.get(key) || { tasks: 0, meetings: 0, custom: 0 };
-      if (e.type === 'task') existing.tasks++;
-      else if (e.type === 'meeting') existing.meetings++;
-      else existing.custom++;
+      const existing = map.get(key) || [];
+      existing.push(e);
       map.set(key, existing);
     });
     return map;
   }, [events]);
+
+  const days = useMemo(() => eachDayOfInterval({
+    start: startOfWeek(startOfMonth(currentMonth)),
+    end: endOfWeek(endOfMonth(currentMonth)),
+  }), [currentMonth]);
 
   const resetForm = () => {
     setForm({ title: '', description: '', date: '', start_time: '', end_time: '' });
@@ -253,56 +255,68 @@ export default function CalendarPage() {
         </DialogContent>
       </Dialog>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="lg:col-span-2">
+      <div className="space-y-4">
+        <Card>
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">{format(currentMonth, 'yyyy년 M월', { locale: ko })}</CardTitle>
               <div className="flex gap-1">
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}><ChevronLeft className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="icon" aria-label="이전 달" className="h-8 w-8" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}><ChevronLeft className="h-4 w-4" /></Button>
                 <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => { setCurrentMonth(new Date()); setSelectedDate(new Date()); }}>오늘</Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}><ChevronRight className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="icon" aria-label="다음 달" className="h-8 w-8" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}><ChevronRight className="h-4 w-4" /></Button>
               </div>
             </div>
           </CardHeader>
           <CardContent>
-            <Calendar
-              mode="single"
-              selected={selectedDate}
-              onSelect={setSelectedDate}
-              month={currentMonth}
-              onMonthChange={setCurrentMonth}
-              locale={ko}
-              className="p-3 pointer-events-auto w-full"
-              classNames={{
-                months: "w-full", month: "w-full", table: "w-full",
-                head_row: "flex w-full",
-                head_cell: "flex-1 text-center text-muted-foreground text-xs font-medium",
-                row: "flex w-full mt-1",
-                cell: "flex-1 text-center relative p-0",
-                day: cn("h-10 w-full rounded-md text-sm font-normal transition-colors", "hover:bg-muted focus:bg-muted"),
-                day_selected: "bg-primary text-primary-foreground hover:bg-primary",
-                day_today: "font-bold text-primary",
-              }}
-              components={{
-                DayContent: ({ date }) => {
-                  const key = format(date, 'yyyy-MM-dd');
-                  const counts = eventDates.get(key);
+            <p className="mb-3 text-xs text-muted-foreground">날짜별 업무·회의·일정을 모두 표시합니다. 항목을 선택하면 아래에서 세부 내용을 확인할 수 있습니다.</p>
+            <div className="overflow-x-auto" role="region" aria-label="월간 일정 캘린더" tabIndex={0}>
+              <div className="grid min-w-[700px] grid-cols-7 gap-px overflow-hidden rounded-lg border border-border bg-border">
+                {['일', '월', '화', '수', '목', '금', '토'].map(day => (
+                  <div key={day} className="bg-muted text-center text-xs font-medium text-muted-foreground py-2">{day}</div>
+                ))}
+                {days.map(day => {
+                  const key = format(day, 'yyyy-MM-dd');
+                  const inMonth = isSameMonth(day, currentMonth);
+                  const items = eventsByDate.get(key) || [];
+                  const selected = !!selectedDate && isSameDay(day, selectedDate);
                   return (
-                    <div className="flex flex-col items-center">
-                      <span>{date.getDate()}</span>
-                      {counts && (
-                        <div className="flex gap-0.5 mt-0.5">
-                          {counts.tasks > 0 && <span className="h-1.5 w-1.5 rounded-full bg-info" />}
-                          {counts.meetings > 0 && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
-                          {counts.custom > 0 && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
-                        </div>
-                      )}
+                    <div key={key} className={cn('min-h-[120px] min-w-0 bg-card p-1.5 space-y-1', !inMonth && 'bg-muted/50', selected && 'ring-2 ring-inset ring-primary/40')}>
+                      <div className="flex items-center justify-between">
+                        <Button
+                          variant="ghost" size="sm"
+                          aria-label={format(day, 'yyyy년 M월 d일 일정 보기')}
+                          aria-pressed={selected}
+                          disabled={!inMonth}
+                          onClick={() => setSelectedDate(day)}
+                          className={cn('h-8 px-2 text-xs', isToday(day) && 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')}
+                        >{format(day, 'd')}</Button>
+                        {items.length > 0 && <span className="text-[10px] text-muted-foreground">{items.length}건</span>}
+                      </div>
+                      {items.map(event => {
+                        const config = typeConfig[event.type];
+                        const owner = event.assigneeName || (event.attendeeNames || []).join(', ') || event.createdBy;
+                        return (
+                          <Button
+                            key={`${event.type}-${event.id}`}
+                            variant="ghost"
+                            aria-label={`${event.title} 세부 항목 보기`}
+                            onClick={() => setSelectedDate(parseISO(event.date))}
+                            className={cn('h-auto w-full flex-col items-start gap-1 whitespace-normal rounded border px-1.5 py-1.5 text-left hover:bg-muted', config.color)}
+                          >
+                            <span className="flex items-center gap-1 text-[10px] font-normal">
+                              <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', config.dot)} aria-hidden="true" />{config.label}
+                              {event.start_time && <span>{event.start_time.slice(0, 5)}</span>}
+                            </span>
+                            <span className="w-full break-words text-[11px] leading-snug font-medium">{event.title}</span>
+                            {owner && <span className="w-full break-words text-[10px] leading-snug font-normal opacity-75">{owner}</span>}
+                          </Button>
+                        );
+                      })}
                     </div>
                   );
-                },
-              }}
-            />
+                })}
+              </div>
+            </div>
             <div className="flex gap-4 mt-3 justify-center">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="h-2 w-2 rounded-full bg-info" /> 업무</div>
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="h-2 w-2 rounded-full bg-accent" /> 회의</div>
@@ -330,7 +344,7 @@ export default function CalendarPage() {
             ) : selectedEvents.length === 0 ? (
               <p className="text-sm text-muted-foreground py-8 text-center">이 날의 일정이 없습니다</p>
             ) : (
-              <div className="space-y-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
                 {selectedEvents.map(event => {
                   const config = typeConfig[event.type];
                   const Icon = config.icon;
@@ -340,7 +354,7 @@ export default function CalendarPage() {
                       <div className="flex items-start gap-2">
                         <Icon className="h-4 w-4 mt-0.5 shrink-0" />
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium truncate">{event.title}</p>
+                          <p className="text-sm font-medium break-words">{event.title}</p>
                           {event.description && <p className="text-xs mt-0.5 opacity-70 line-clamp-2">{event.description}</p>}
                           <div className="flex flex-wrap gap-1.5 mt-1 items-center">
                             <Badge variant="outline" className="text-[10px]">{config.label}</Badge>
