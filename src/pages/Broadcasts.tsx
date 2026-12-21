@@ -291,6 +291,9 @@ export default function Broadcasts() {
         docs={selected ? docs.filter((d) => d.project_id === selected.id) : []}
         allDocIds={(docsQuery.data ?? []).map((d) => d.id)}
         canManage={canManage}
+        docsError={docsQuery.isError}
+        docsLoading={docsQuery.isLoading}
+        onRetryDocs={() => docsQuery.refetch()}
         onClose={() => setParam('id', null)}
         onEdit={(project) => setForm({ open: true, project })}
       />

@@ -20,6 +20,9 @@ interface Props {
   docs: BroadcastDoc[];
   allDocIds: string[];
   canManage: boolean;
+  docsError?: boolean;
+  docsLoading?: boolean;
+  onRetryDocs?: () => void;
   onClose: () => void;
   onEdit: (project: BroadcastProject) => void;
 }
@@ -33,7 +36,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, onClose, onEdit }: Props) {
+export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, docsError, docsLoading, onRetryDocs, onClose, onEdit }: Props) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [docForm, setDocForm] = useState<{ open: boolean; doc: BroadcastDoc | null }>({ open: false, doc: null });
@@ -57,6 +60,8 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, onCl
     },
     onError: (e: Error) => toast({ title: '삭제하지 못했습니다', description: e.message, variant: 'destructive' }),
   });
+
+  const docsReady = !docsError && !docsLoading;
 
   return (
     <>
@@ -111,14 +116,21 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, onCl
 
               <section aria-label="연결 자료" className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold">연결 자료 <span className="text-muted-foreground font-medium">{docs.length}</span></h3>
-                  {canManage && (
+                  <h3 className="text-sm font-bold">연결 자료 {docsReady && <span className="text-muted-foreground font-medium">{docs.length}</span>}</h3>
+                  {canManage && docsReady && (
                     <Button size="sm" variant="outline" onClick={() => setDocForm({ open: true, doc: null })}>
                       <Plus className="h-4 w-4 mr-1" />자료 추가
                     </Button>
                   )}
                 </div>
-                {docs.length === 0 && <p className="text-sm text-muted-foreground">연결된 자료가 없습니다.</p>}
+                {docsError && (
+                  <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2">
+                    <p className="text-sm text-destructive">연결 자료를 불러오지 못했습니다.</p>
+                    <Button size="sm" variant="outline" onClick={() => onRetryDocs?.()}>다시 시도</Button>
+                  </div>
+                )}
+                {docsLoading && <p className="text-sm text-muted-foreground">연결 자료를 불러오는 중입니다.</p>}
+                {docsReady && docs.length === 0 && <p className="text-sm text-muted-foreground">연결된 자료가 없습니다.</p>}
                 {BROADCAST_DOC_CATEGORIES.map((category) => {
                   const items = docs.filter((d) => d.category === category);
                   if (items.length === 0) return null;
@@ -182,7 +194,7 @@ export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, onCl
             <AlertDialogTitle>{confirm?.kind === 'project' ? '방송 건 삭제' : '자료 삭제'}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirm?.kind === 'project'
-                ? `${project?.id} ${project?.product} (${project?.channel}) 건과 연결 자료 ${docs.length}건이 함께 삭제됩니다. 되돌릴 수 없습니다.`
+                ? `${project?.id} ${project?.product} (${project?.channel}) 건과 ${docsReady ? `연결 자료 ${docs.length}건` : '연결 자료 전체'}이 함께 삭제됩니다. 되돌릴 수 없습니다.`
                 : `"${confirm?.kind === 'doc' ? confirm.doc.title : ''}" 자료를 삭제합니다. 되돌릴 수 없습니다.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
