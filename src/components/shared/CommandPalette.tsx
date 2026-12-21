@@ -21,6 +21,7 @@ import {
   Megaphone,
   Vote,
   PackageX,
+  MonitorPlay,
   FolderArchive,
   Inbox,
   Receipt,
@@ -93,6 +94,7 @@ const workspace: Cmd[] = [
   { label: "공지 게시판", to: "/notices-board", icon: Megaphone, keywords: "notice" },
   { label: "설문/투표", to: "/surveys", icon: Vote, keywords: "survey vote" },
   { label: "유통기한 임박제품", to: "/stock-alerts", icon: PackageX, keywords: "stock alert" },
+  { label: "홈쇼핑 방송", to: "/broadcasts", icon: MonitorPlay, keywords: "broadcast homeshopping tv" },
   { label: "파일", to: "/library", icon: FolderArchive, keywords: "library file" },
 ];
 

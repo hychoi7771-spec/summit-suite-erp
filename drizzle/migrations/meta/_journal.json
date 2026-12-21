@@ -141,6 +141,13 @@
       "when": 1797565166356,
       "tag": "0019_manage_staff_leave_rejection_and_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797820704201,
+      "tag": "0020_create_broadcast_projects_and_docs",
+      "breakpoints": true
     }
   ]
 }

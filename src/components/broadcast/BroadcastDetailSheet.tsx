@@ -1,0 +1,197 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { supabase } from '@/integrations/supabase/client';
+import { useToast } from '@/hooks/use-toast';
+import {
+  BROADCAST_DOC_CATEGORIES, BroadcastDoc, BroadcastProject, formatBroadcastPrice, isSafeUrl,
+} from '@/lib/broadcast';
+import { StageBadge } from './StageBadge';
+import { BroadcastDocForm } from './BroadcastDocForm';
+
+interface Props {
+  project: BroadcastProject | null;
+  docs: BroadcastDoc[];
+  allDocIds: string[];
+  canManage: boolean;
+  onClose: () => void;
+  onEdit: (project: BroadcastProject) => void;
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[5.5rem_1fr] gap-3 py-2 border-b border-border/60 last:border-0">
+      <dt className="text-xs font-semibold text-muted-foreground pt-0.5">{label}</dt>
+      <dd className="text-sm text-foreground whitespace-pre-wrap break-words">{children || <span className="text-muted-foreground">-</span>}</dd>
+    </div>
+  );
+}
+
+export function BroadcastDetailSheet({ project, docs, allDocIds, canManage, onClose, onEdit }: Props) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [docForm, setDocForm] = useState<{ open: boolean; doc: BroadcastDoc | null }>({ open: false, doc: null });
+  const [confirm, setConfirm] = useState<{ kind: 'project' } | { kind: 'doc'; doc: BroadcastDoc } | null>(null);
+
+  const remove = useMutation({
+    mutationFn: async (target: NonNullable<typeof confirm>) => {
+      const { error } = target.kind === 'project'
+        ? await supabase.from('broadcast_projects').delete().eq('id', project!.id)
+        : await supabase.from('broadcast_docs').delete().eq('id', target.doc.id);
+      if (error) throw new Error(error.message);
+      return target.kind;
+    },
+    onSuccess: (kind) => {
+      queryClient.invalidateQueries({ queryKey: ['broadcast-docs'] });
+      if (kind === 'project') {
+        queryClient.invalidateQueries({ queryKey: ['broadcast-projects'] });
+        onClose();
+      }
+      toast({ title: kind === 'project' ? '방송 건을 삭제했습니다' : '자료를 삭제했습니다' });
+    },
+    onError: (e: Error) => toast({ title: '삭제하지 못했습니다', description: e.message, variant: 'destructive' }),
+  });
+
+  return (
+    <>
+      <Sheet open={!!project} onOpenChange={(open) => { if (!open) onClose(); }}>
+        <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto">
+          {project && (
+            <div className="space-y-5">
+              <SheetHeader className="text-left space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-mono text-muted-foreground">{project.id}</span>
+                  <StageBadge stage={project.stage} />
+                </div>
+                <SheetTitle className="text-lg leading-snug">{project.product}</SheetTitle>
+                <SheetDescription>
+                  {project.channel}{project.broadcast_type ? ` · ${project.broadcast_type}` : ''}
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="flex flex-wrap gap-2">
+                {isSafeUrl(project.folder_url) && (
+                  <Button asChild variant="outline" size="sm">
+                    <a href={project.folder_url!} target="_blank" rel="noopener noreferrer">
+                      <FolderOpen className="h-4 w-4 mr-1.5" />폴더 열기
+                    </a>
+                  </Button>
+                )}
+                {canManage && (
+                  <>
+                    <Button size="sm" onClick={() => onEdit(project)}>
+                      <Pencil className="h-4 w-4 mr-1.5" />수정
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setConfirm({ kind: 'project' })}>
+                      <Trash2 className="h-4 w-4 mr-1.5" />삭제
+                    </Button>
+                  </>
+                )}
+              </div>
+
+              <dl className="rounded-xl border border-border/70 bg-card px-4 py-1">
+                <Row label="법인">{project.corp}</Row>
+                <Row label="브랜드">{project.brand}</Row>
+                <Row label="구성">{project.composition}</Row>
+                <Row label="판매가">{project.price == null ? null : formatBroadcastPrice(project.price)}</Row>
+                <Row label="방송유형">{project.broadcast_type}</Row>
+                {canManage && <Row label="조건">{project.conditions}</Row>}
+                <Row label="채널 담당">{project.channel_contact}</Row>
+                <Row label="최근 진행">{project.recent}</Row>
+                <Row label="다음 할 일">{project.next_action}</Row>
+                <Row label="확인 필요">{project.to_check}</Row>
+                <Row label="업데이트일">{project.updated_on}</Row>
+              </dl>
+
+              <section aria-label="연결 자료" className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold">연결 자료 <span className="text-muted-foreground font-medium">{docs.length}</span></h3>
+                  {canManage && (
+                    <Button size="sm" variant="outline" onClick={() => setDocForm({ open: true, doc: null })}>
+                      <Plus className="h-4 w-4 mr-1" />자료 추가
+                    </Button>
+                  )}
+                </div>
+                {docs.length === 0 && <p className="text-sm text-muted-foreground">연결된 자료가 없습니다.</p>}
+                {BROADCAST_DOC_CATEGORIES.map((category) => {
+                  const items = docs.filter((d) => d.category === category);
+                  if (items.length === 0) return null;
+                  return (
+                    <div key={category}>
+                      <p className="text-xs font-semibold text-muted-foreground mb-1.5">{category} · {items.length}</p>
+                      <ul className="rounded-xl border border-border/70 bg-card divide-y divide-border/60">
+                        {items.map((d) => (
+                          <li key={d.id} className="flex items-start gap-2 px-3 py-2">
+                            <div className="min-w-0 flex-1">
+                              {isSafeUrl(d.url) ? (
+                                <a href={d.url!} target="_blank" rel="noopener noreferrer"
+                                  className="text-sm font-medium text-primary hover:underline inline-flex items-start gap-1">
+                                  <span className="break-words">{d.title}</span>
+                                  <ExternalLink className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden />
+                                </a>
+                              ) : (
+                                <span className="text-sm font-medium break-words">{d.title}</span>
+                              )}
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                {[d.doc_date, d.note].filter(Boolean).join(' · ') || '-'}
+                              </p>
+                            </div>
+                            {canManage && (
+                              <div className="flex shrink-0">
+                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`${d.title} 수정`}
+                                  onClick={() => setDocForm({ open: true, doc: d })}>
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`${d.title} 삭제`}
+                                  onClick={() => setConfirm({ kind: 'doc', doc: d })}>
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </section>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {project && (
+        <BroadcastDocForm
+          open={docForm.open}
+          onOpenChange={(open) => setDocForm((s) => ({ ...s, open }))}
+          projectId={project.id}
+          doc={docForm.doc}
+          docIds={allDocIds}
+        />
+      )}
+
+      <AlertDialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirm?.kind === 'project' ? '방송 건 삭제' : '자료 삭제'}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm?.kind === 'project'
+                ? `${project?.id} ${project?.product} (${project?.channel}) 건과 연결 자료 ${docs.length}건이 함께 삭제됩니다. 되돌릴 수 없습니다.`
+                : `"${confirm?.kind === 'doc' ? confirm.doc.title : ''}" 자료를 삭제합니다. 되돌릴 수 없습니다.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>취소</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (confirm) remove.mutate(confirm); setConfirm(null); }}>삭제</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}

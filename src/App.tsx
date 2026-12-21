@@ -16,6 +16,7 @@ import Promotions from "./pages/Promotions";
 import Library from "./pages/Library";
 import Notices from "./pages/Notices";
 import CalendarPage from "./pages/CalendarPage";
+import Broadcasts from "./pages/Broadcasts";
 import TeamManagement from "./pages/TeamManagement";
 import Approvals from "./pages/Approvals";
 import Manual from "./pages/Manual";
@@ -141,6 +142,7 @@ function AppRoutes() {
                 <Route path="/attendance" element={<Attendance />} />
                 <Route path="/business-trips" element={<Navigate to="/approvals?tab=trips" replace />} />
                 <Route path="/stock-alerts" element={<StockAlerts />} />
+                <Route path="/broadcasts" element={<Broadcasts />} />
                 
                 <Route path="/one-on-one" element={<OneOnOne />} />
                 <Route path="/account" element={<AccountSettings />} />
